@@ -3,85 +3,91 @@
 Дата: 2026-12-07  
 Рабочая ветка: `development`  
 Основная ветка: `main` (не изменялась)  
-Последний проверенный commit: `fe1ece119e082253f2e0f8f774a68f7340c499af`
+Проверенный исходный commit для CI/CodeQL: `a96c0a65a6c95d3ce03f0ddbefad3dd01f131255`
 
-## Реализовано в development
+## Состояние проекта
 
 - Базовый калькулятор с локальными вычислениями.
 - DecimalEngine: точные десятичные сложение/вычитание/умножение, деление DECIMAL128.
 - UnitConverter: 13 групп величин с автономной конвертацией.
-- Вычислительный парсер вынесен в отдельный `MathEngine.kt`, не зависящий от Android и Compose.
-- Поддерживаются приоритет операций, скобки, унарные знаки, степени, неявное умножение, константы pi/e и научные функции.
+- MathEngine отделён от Android/Compose; поддерживаются приоритет операций, скобки, унарные знаки, степени, неявное умножение, pi/e и научные функции.
 - Переключение DEG/RAD; выбор сохраняется между запусками.
-- Обратные тригонометрические функции возвращают значение в выбранной угловой мере.
-- Контекстный процент для простых сложений/вычитаний.
-- JVM-тесты для операций, функций, процентов, ограничений выражения и режимов углов.
-- История до 500 расчётов: закрепление, архив, поиск, повтор, удаление, подтверждаемая очистка, JSON-экспорт/импорт и миграция старого формата.
+- История до 500 расчётов: закрепление, архив, поиск, повтор, удаление, JSON-экспорт/импорт и миграция старого формата.
 - Светлая, тёмная и системная темы.
-- Встроенный updater GitHub Releases: разделение каналов, package ID/versionCode, schema, release tag URL, ограничение размера, ручная проверка каждого HTTPS redirect, SHA-256 и передача системному Android Installer.
-- Исправлены динамические строки package URI и FileProvider authority: теперь используются реальные значения packageName, а не буквальные шаблоны.
-- Android Manifest: закрытый FileProvider, запрет cleartext, Auto Backup отключён, минимальные необходимые permissions.
-- Gradle Wrapper 8.2.1 с официальной SHA-256 дистрибутива.
-- Dependabot и CodeQL для Kotlin и GitHub Actions.
-- Actions закреплены по commit SHA; build jobs read-only, право contents:write выделено publish jobs.
-- Добавлена лицензия MIT.
+- Updater GitHub Releases: разделение каналов, проверка package ID/versionCode/schema, HTTPS redirect allowlist, ограничение размеров, SHA-256 и передача APK системному Android Installer.
+- Launcher icon добавлена отдельной пачкой после CI-проверки базового исходного commit: векторный fallback API 21+, adaptive icon API 26+, monochrome layer.
+- Manifest: закрытый FileProvider, запрет cleartext, Auto Backup отключён, минимальные permissions.
+- Gradle Wrapper 8.2.1 с SHA-256 дистрибутива; Dependabot и CodeQL для Kotlin и GitHub Actions.
+- GitHub Actions actions закреплены по commit SHA; build jobs read-only, право `contents:write` выделено publish jobs.
 
-## Подтверждённые проверки последней пачки
+## Проверки GitHub Actions
 
-Commit: `fe1ece119e082253f2e0f8f774a68f7340c499af`
+### Debug CI run #62
 
-### Debug CI run #48
+Commit: `a96c0a65a6c95d3ce03f0ddbefad3dd01f131255`
 
 - Unit tests — success.
 - Android Lint — success.
 - Debug APK build — success.
 - SHA-256 generation — success.
 - Actions artifact upload — success.
-- Artifact: `debug-release-files`, размер около 8.2 MB.
-- Постоянный Debug keystore отсутствует: манифест обновления и публикация Debug prerelease пропущены.
+- Artifact `debug-release-files`: 8,239,722 bytes.
+- Постоянный Debug keystore не настроен: шаг update manifest пропущен, publish job skipped. Это ожидаемое поведение текущей конфигурации, не сбой сборки.
 
-Run: https://github.com/Andarer/meta-calculator/actions/runs/47848319098
+Run: https://github.com/Andarer/meta-calculator/actions/runs/47857728084
 
-### CodeQL run #9
+### CodeQL run #23
 
-- GitHub Actions analysis — success.
-- Kotlin build for CodeQL — success.
-- CodeQL analysis — success.
+- Kotlin build и CodeQL analysis — success.
+- GitHub Actions CodeQL analysis — success.
 
-Run: https://github.com/Andarer/meta-calculator/actions/runs/47848319049
+Run: https://github.com/Andarer/meta-calculator/actions/runs/47857728245
 
-Успешное выполнение CodeQL подтверждает, что анализ завершился, но не означает автоматически нулевое число findings. Их нужно отдельно просматривать в GitHub Security → Code scanning.
+Успешный workflow означает, что анализ завершился. Он не равен подтверждению нулевого количества findings: результаты и Dependabot alerts нужно отдельно просматривать в GitHub Security.
+
+## Аудит CI/CD и найденные недочёты
+
+Исправлено в текущей пачке:
+- В Release workflow добавлен `persist-credentials: false` для checkout. Build job не нуждается в сохранённом GitHub token; это сокращает доступность токена для Gradle-сборки и сторонних скриптов.
+- В AndroidManifest подключена иконка приложения. Ранее в Manifest не было `android:icon`, поэтому созданные launcher resources не могли отображаться как иконка приложения.
+- Устранена устаревшая документация аудита: предыдущий commit, номер CI, количество коммитов и перечень функций не соответствовали последней проверке.
+- Исправлен CHANGELOG: несколько одинаковых заголовков Unreleased объединены; буквальная последовательность `\\n` удалена.
+
+Проверено:
+- Debug build: checkout без сохранения credentials; read-only permissions; publish job отдельно получает contents:write.
+- Release build: read-only permissions; publish job отдельно получает contents:write; checkout теперь без сохранения credentials.
+- CodeQL: Kotlin/Java и GitHub Actions анализируются отдельными jobs.
+- Gradle Wrapper фиксирует версию и SHA-256 дистрибутива.
+- Зависимости отслеживаются Dependabot.
+- Debug workflow действительно выполняет unit tests, Android Lint, APK build, checksum и upload artifact.
 
 ## Открытые риски и действия владельца
 
-### Подписи и публикация
-
-- Debug keystore не добавлен в GitHub Actions Secrets; APK пока выдаётся как Actions artifact, а не как update prerelease.
+### GitHub и подписи
+- На момент сравнения `main...development`: development опережает main на 79 коммитов и не отстаёт. Все изменения этой работы выполняются только в development.
+- Branch protection / rulesets не подтверждены как включённые. Нужно настроить запрет force-push/удаления и обязательные CI checks; для main — обязательный Pull Request.
+- Debug keystore не добавлен в GitHub Actions Secrets: Debug APK доступен как Actions artifact, но не публикуется как постоянный Debug prerelease.
 - Release keystore и секреты Release нужно добавить до первого стабильного выпуска.
-- Потеря или замена ключа подписи блокирует обычное обновление поверх уже установленного приложения.
-- SHA-256 из того же релиза не является независимой подписью издателя; Android проверяет сертификат APK.
-- Старые Debug Releases без update.json updater пропускает.
-
-### GitHub
-
-- Branch protection отсутствует для `main` и `development`.
-- `development` опережает `main` на 60 коммитов и не отстаёт; `main` не изменялась в этой работе.
-- 2FA, recovery codes, GitHub Secrets и сторонние GitHub App permissions нельзя подтвердить по публичному дереву.
+- Потеря/замена signing key блокирует обычное обновление поверх установленной версии.
+- SHA-256 из того же релиза не является независимой подписью издателя.
+- 2FA, recovery codes, содержимое GitHub Secrets и сторонние GitHub App permissions нельзя подтвердить по публичному дереву.
+- CodeQL workflow завершился успешно, но отдельная проверка списка findings и Dependabot alerts остаётся обязательной.
 
 ### Android и продукт
-
-- Android 5.0/API 21 runtime install/update ещё не проверены на эмуляторе или устройстве.
-- Release workflow ещё не проверен реальным тегом и постоянным Release keystore.
+- Android 5.0/API 21 runtime install/update ещё не проверены на реальном устройстве или эмуляторе.
+- Release workflow не проверен реальным тегом и постоянным Release keystore.
 - Updater запускается вручную; фоновой периодической проверки пока нет.
-- REQUEST_INSTALL_PACKAGES требует учёта политики Google Play.
-- Базовая арифметика переведена на DecimalEngine; научные функции и степени остаются на Double. Финансовый режим с настраиваемой валютной точностью ещё не реализован.
-- Не реализованы валютный кэш, уравнения, OCR, импорт документов и 12 календарных тем. Переносимый backup истории реализован через JSON.
+- `REQUEST_INSTALL_PACKAGES` требует учёта политики Google Play.
+- Научные функции и степени используют Double; финансовый режим с настраиваемой валютной точностью ещё не реализован.
+- Не реализованы валютный кэш, решение уравнений, OCR/MetaScan и календарные темы. История уже поддерживает JSON backup/restore.
 
-## Перед слиянием в main
+## Следующие контрольные шаги
 
-1. Настроить постоянные Debug/Release keystore и проверить обновление каждого канала.
-2. Включить branch protection на main и development.
-3. Проверить Android 5.0/API 21 и актуальную версию Android.
-4. Просмотреть CodeQL findings и GitHub Security alerts.
-5. Проверить Release workflow реальным тегом.
-6. Подготовить Pull Request; main не менять напрямую.
+1. Дождаться CI для commit с новой иконкой и изменениями workflow.
+2. Проверить adaptive/legacy icon сборкой и Android API 21/26+.
+3. Настроить постоянные Debug/Release keystore и проверить оба канала обновлений.
+4. Включить branch protection/rulesets на main и development.
+5. Просмотреть CodeQL findings и Dependabot alerts.
+6. Проверить Release workflow реальным тегом.
+7. Провести runtime-тест API 21 и актуального Android.
+8. Перед слиянием подготовить PR; main напрямую не менять.
