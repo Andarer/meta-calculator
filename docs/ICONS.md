@@ -1,5 +1,18 @@
 # Система иконок MetaIcons
 
+## Launcher icon MetaCalculator
+
+Фирменный знак объединяет калькулятор и символ бесконечности: вычисления как инструмент, бесконечность — как идея Meta.
+
+- Палитра: глубокий navy `#07152D`, светлый корпус `#F4F7FC`, бирюзовый акцент `#43E5F2`, синий акцент `#087FE8`.
+- `drawable/ic_launcher.xml` — полноразмерная векторная иконка для Android 5.0 (API 21)+.
+- `drawable/ic_launcher_foreground.xml` + `values/ic_launcher_colors.xml` — слои adaptive icon.
+- `mipmap-anydpi-v26/ic_launcher.xml` — adaptive icon для Android 8.0 (API 26)+.
+- `drawable/ic_launcher_monochrome.xml` — монохромный слой для поддерживающих его лаунчеров Android 13+.
+- Manifest задаёт legacy icon и round/adaptive icon отдельно, чтобы не терять совместимость со старыми версиями Android.
+
+## Каталог MetaIcons
+
 Единый визуальный язык, согласованные размеры, векторные исходники, Android launcher resources и централизованный каталог внутренних иконок.
 
 Категории: навигация, арифметика, инженерные функции, конвертеры, история, избранное, импорт, экспорт, настройки, темы, обновления и информация.
