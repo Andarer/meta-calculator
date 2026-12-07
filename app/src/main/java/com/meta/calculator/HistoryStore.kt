@@ -23,7 +23,7 @@ object HistoryStore {
     private const val LEGACY_KEY = "history"
     private const val MAX_IMPORT_BYTES = 1024 * 1024
     private const val MAX_EXPRESSION_LENGTH = 512
-    private const val MAX_RESULT_LENGTH = 128
+    private const val MAX_RESULT_LENGTH = 400
 
     fun load(prefs: SharedPreferences): List<HistoryEntry> {
         val current = prefs.getString(STORAGE_KEY, null)

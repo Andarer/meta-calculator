@@ -81,6 +81,24 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         HistoryStore.save(prefs, history)
     }
 
+    val exportHistoryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val output = context.contentResolver.openOutputStream(uri)
+                    ?: error("Не удалось создать файл")
+                output.bufferedWriter(Charsets.UTF_8).use {
+                    it.write(HistoryStore.exportJson(history.toList()))
+                }
+            }.onSuccess {
+                historyMessage = "Резервная копия сохранена"
+            }.onFailure { error ->
+                historyMessage = "Ошибка экспорта: ${error.message ?: "не удалось сохранить файл"}"
+            }
+        }
+    }
+
     val importHistoryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
@@ -275,7 +293,10 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                     textAlign = TextAlign.End,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Spacer(Modifier.height(8.dp))
                     TextButton(onClick = { showHistory = !showHistory }) {
                         Text(if (showHistory) "Скрыть историю" else "История: ${history.size}")
@@ -303,17 +324,22 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 TextButton(onClick = {
+                                    exportHistoryLauncher.launch("metacalculator-history.json")
+                                }) { Text("Сохранить JSON") }
+                                TextButton(onClick = {
+                                    historyMessage = ""
+                                    importHistoryLauncher.launch("application/json")
+                                }) { Text("Импорт") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = {
                                     val send = Intent(Intent.ACTION_SEND).apply {
                                         type = "application/json"
                                         putExtra(Intent.EXTRA_SUBJECT, "MetaCalculator — история")
                                         putExtra(Intent.EXTRA_TEXT, HistoryStore.exportJson(history.toList()))
                                     }
-                                    context.startActivity(Intent.createChooser(send, "Экспорт истории"))
-                                }) { Text("Экспорт") }
-                                TextButton(onClick = {
-                                    historyMessage = ""
-                                    importHistoryLauncher.launch("application/json")
-                                }) { Text("Импорт") }
+                                    context.startActivity(Intent.createChooser(send, "Поделиться историей"))
+                                }) { Text("Поделиться") }
                                 TextButton(onClick = { showClearHistoryDialog = true }) {
                                     Text("Очистить")
                                 }
