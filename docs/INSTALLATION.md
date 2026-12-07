@@ -1,5 +1,7 @@
 # Установка и сборка
 
+Руководство по ключам подписи: [SIGNING.md](SIGNING.md).
+
 ## Каналы
 - Release APK: package ID `com.meta.calculator`.
 - Debug APK: package ID `com.meta.calculator.debug`.
