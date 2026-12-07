@@ -32,6 +32,17 @@ class ExpressionParserTest {
         ExpressionParser.eval("(2+3")
     }
 
+    @Test fun formatsDecimalResultsWithoutScientificNotation() {
+        assertEquals("2", stripTrailingZeros(2.0))
+        assertEquals("2.5", stripTrailingZeros(2.5000))
+        assertEquals("0.0000001", stripTrailingZeros(0.0000001))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsIncompleteOperatorAtEnd() {
+        ExpressionParser.eval("5-")
+    }
+
     @Test fun divisionByZeroProducesNonFiniteValueForUiToHandle() {
         assertEquals(true, ExpressionParser.eval("1÷0").isInfinite())
     }
