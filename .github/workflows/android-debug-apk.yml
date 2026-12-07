@@ -33,6 +33,7 @@ jobs:
           gradle-version: "8.2.1"
 
       - name: Configure stable debug signing (optional repository secrets)
+        id: configure_debug_signing
         env:
           META_DEBUG_KEYSTORE_BASE64: ${{ secrets.META_DEBUG_KEYSTORE_BASE64 }}
           META_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.META_DEBUG_KEYSTORE_PASSWORD }}
@@ -45,8 +46,10 @@ jobs:
             echo "META_DEBUG_KEYSTORE_PASSWORD=$META_DEBUG_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
             echo "META_DEBUG_KEY_ALIAS=$META_DEBUG_KEY_ALIAS" >> "$GITHUB_ENV"
             echo "META_DEBUG_KEY_PASSWORD=$META_DEBUG_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "stable_key=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::META_DEBUG_KEYSTORE_BASE64 is not configured; this CI APK uses an ephemeral runner debug key and is not guaranteed to update a previous CI APK."
+            echo "::warning::META_DEBUG_KEYSTORE_BASE64 is not configured; this CI APK uses an ephemeral runner debug key and will not be published as an update-channel prerelease."
+            echo "stable_key=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Set version metadata
@@ -69,6 +72,7 @@ jobs:
           sha256sum app-debug.apk > app-debug.apk.sha256
 
       - name: Publish Debug prerelease
+        if: steps.configure_debug_signing.outputs.stable_key == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: debug-build-${{ github.run_number }}
