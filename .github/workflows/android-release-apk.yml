@@ -54,6 +54,9 @@ jobs:
       - name: Run unit tests
         run: gradle :app:testReleaseUnitTest
 
+      - name: Run Android lint
+        run: gradle :app:lintRelease
+
       - name: Build signed Release APK
         run: gradle :app:assembleRelease
 
