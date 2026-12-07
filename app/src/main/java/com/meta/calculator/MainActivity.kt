@@ -97,13 +97,19 @@ fun CalculatorScreen() {
             return
         }
         val last = expr.last()
-        if (last in operators || last == '.') {
-            if (last in operators) {
+        if (last in operators) {
+            val isUnaryMinus = last == '-' &&
+                (expr.length == 1 || expr[expr.lastIndex - 1] in operators)
+            if (isUnaryMinus) {
+                expr = expr.dropLast(1)
+                display = if (expr.isEmpty()) "0" else expr
+            } else {
                 expr += "-"
                 display = expr
             }
             return
         }
+        if (last == '.') return
         var index = expr.length - 1
         while (index >= 0 && (expr[index].isDigit() || expr[index] == '.')) {
             index--
