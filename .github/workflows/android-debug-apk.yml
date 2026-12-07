@@ -25,6 +25,23 @@ jobs:
         with:
           gradle-version: "8.2.1"
 
+      - name: Configure stable debug signing (optional repository secrets)
+        env:
+          META_DEBUG_KEYSTORE_BASE64: ${{ secrets.META_DEBUG_KEYSTORE_BASE64 }}
+          META_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.META_DEBUG_KEYSTORE_PASSWORD }}
+          META_DEBUG_KEY_ALIAS: ${{ secrets.META_DEBUG_KEY_ALIAS }}
+          META_DEBUG_KEY_PASSWORD: ${{ secrets.META_DEBUG_KEY_PASSWORD }}
+        run: |
+          if [ -n "$META_DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$META_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/meta-debug.jks"
+            echo "META_DEBUG_KEYSTORE_PATH=$RUNNER_TEMP/meta-debug.jks" >> "$GITHUB_ENV"
+            echo "META_DEBUG_KEYSTORE_PASSWORD=$META_DEBUG_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "META_DEBUG_KEY_ALIAS=$META_DEBUG_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "META_DEBUG_KEY_PASSWORD=$META_DEBUG_KEY_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "::warning::META_DEBUG_KEYSTORE_BASE64 is not configured; this CI APK uses an ephemeral runner debug key and is not guaranteed to update a previous CI APK."
+          fi
+
       - name: Run unit tests
         run: gradle :app:testDebugUnitTest
 
