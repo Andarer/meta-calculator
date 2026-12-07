@@ -1,6 +1,7 @@
 package com.meta.calculator
 
 import android.os.Bundle
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -23,14 +24,36 @@ class MainActivity : ComponentActivity() {
 fun CalculatorScreen() {
     var expr by remember { mutableStateOf("") }
     var display by remember { mutableStateOf("0") }
-    val history = remember { mutableStateListOf<String>() }
+    var justEvaluated by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("meta_calculator", 0) }
+    val history = remember {
+        mutableStateListOf<String>().apply {
+            runCatching {
+                val saved = org.json.JSONArray(prefs.getString("history", "[]") ?: "[]")
+                for (i in 0 until saved.length()) add(saved.getString(i))
+            }
+        }
+    }
+
+    fun persistHistory() {
+        val saved = org.json.JSONArray()
+        history.forEach { saved.put(it) }
+        prefs.edit().putString("history", saved.toString()).apply()
+    }
     val operators = setOf('+', '-', '×', '÷')
 
     fun push(token: String) {
         if (display == "Error") {
             expr = ""
             display = "0"
+            justEvaluated = false
         }
+        if (justEvaluated && (token == "." || token.firstOrNull()?.isDigit() == true)) {
+            expr = ""
+            display = "0"
+        }
+        justEvaluated = false
         // аккуратно: не даём начать с оператора (кроме "-")
         if (expr.isEmpty() && token in listOf("+", "×", "÷")) return
         if (token == ".") {
@@ -63,6 +86,7 @@ fun CalculatorScreen() {
     }
 
     fun toggleSign() {
+        justEvaluated = false
         if (display == "Error") {
             expr = ""
             display = "0"
@@ -97,6 +121,7 @@ fun CalculatorScreen() {
     }
 
     fun applyPercent() {
+        justEvaluated = false
         if (display == "Error" || expr.isBlank()) return
         val last = expr.last()
         if (last in operators || last == '.') return
@@ -116,11 +141,13 @@ fun CalculatorScreen() {
     }
 
     fun clearAll() {
+        justEvaluated = false
         expr = ""
         display = "0"
     }
 
     fun backspace() {
+        justEvaluated = false
         if (expr.isNotEmpty()) {
             expr = expr.dropLast(1)
             display = if (expr.isEmpty()) "0" else expr
@@ -128,7 +155,7 @@ fun CalculatorScreen() {
     }
 
     fun evaluate() {
-        val raw = expr.trimEnd { it in operators || it == '.' }
+        val raw = expr.trim()
         if (raw.isBlank()) return
         try {
             val res = ExpressionParser.eval(raw)
@@ -138,12 +165,15 @@ fun CalculatorScreen() {
             }
             expr = stripTrailingZeros(res)
             display = expr
+            justEvaluated = true
             val entry = "$raw = $display"
             history.add(0, entry)
-            if (history.size > 5) {
+            if (history.size > 50) {
                 history.removeLast()
             }
+            persistHistory()
         } catch (_: Exception) {
+            justEvaluated = false
             display = "Error"
         }
     }
@@ -341,7 +371,6 @@ object ExpressionParser {
 }
 
 fun stripTrailingZeros(x: Double): String {
-    // аккуратно приводим 2.0 -> "2", 2.5000 -> "2.5"
-    val s = x.toString()
-    return if (s.contains('.')) s.trimEnd('0').trimEnd('.') else s
+    if (!x.isFinite()) return "Error"
+    return BigDecimal.valueOf(x).stripTrailingZeros().toPlainString()
 }
