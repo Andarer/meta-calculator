@@ -203,6 +203,7 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         if (last == '.') return
         if (last.isLetter()) {
             var start = expr.lastIndex
+            if (start < 0) return
             while (start > 0 && expr[start - 1].isLetter()) start--
             val minusIndex = start - 1
             val hasUnaryMinus = minusIndex >= 0 && expr[minusIndex] == '-' &&
@@ -219,7 +220,7 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             return
         }
         if (last == ')') {
-            var start = expr.lastIndex
+            var start = -1
             var depth = 0
             for (i in expr.lastIndex downTo 0) {
                 when (expr[i]) {

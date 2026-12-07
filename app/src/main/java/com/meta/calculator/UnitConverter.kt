@@ -78,7 +78,13 @@ object UnitConverter {
         require(value.length <= 64) { "Слишком длинное значение" }
         val normalized = value.trim().replace(',', '.')
         require(normalized.isNotEmpty()) { "Введите значение" }
+        require(normalized.matches(Regex("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)"))) {
+            "Введите обычное десятичное число без экспоненты"
+        }
         val amount = normalized.toBigDecimal()
+        require(amount.precision() <= 64 && kotlin.math.abs(amount.scale()) <= 64) {
+            "Слишком большая точность значения"
+        }
         val categoryUnits = definitions[category] ?: throw IllegalArgumentException("Неизвестная категория")
         val source = categoryUnits.firstOrNull { it.symbol == from }
             ?: throw IllegalArgumentException("Неизвестная исходная единица")
@@ -90,7 +96,7 @@ object UnitConverter {
             amount.divide(bd("60"), mc).multiply(bd("1"))
                 .divide(target.factorToBase, mc)
         } else if (category == "Частота" && to == "об/мин") {
-            amount.multiply(bd("60"), mc)
+            amount.multiply(source.factorToBase, mc).multiply(bd("60"), mc)
         } else if (category == "Угол") {
             val radians = amount.multiply(source.factorToBase, mc)
             radians.divide(target.factorToBase, mc)
@@ -116,7 +122,9 @@ object UnitConverter {
 
     private fun format(value: BigDecimal): String {
         val stripped = value.stripTrailingZeros()
-        return if (stripped.scale() < 0) stripped.setScale(0).toPlainString()
+        val output = if (stripped.scale() < 0) stripped.setScale(0).toPlainString()
             else stripped.toPlainString()
+        require(output.length <= 256) { "Результат слишком велик для отображения" }
+        return output
     }
 }

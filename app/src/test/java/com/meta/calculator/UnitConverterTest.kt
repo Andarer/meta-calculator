@@ -36,6 +36,7 @@ class UnitConverterTest {
         assertEquals("1000", UnitConverter.convert("1", "Мощность", "кВт", "Вт"))
         assertEquals("60", UnitConverter.convert("3600", "Частота", "об/мин", "Гц"))
         assertEquals("60", UnitConverter.convert("1", "Частота", "Гц", "об/мин"))
+        assertEquals("60000", UnitConverter.convert("1", "Частота", "кГц", "об/мин"))
     }
 
     @Test fun convertsAngles() {
@@ -44,6 +45,11 @@ class UnitConverterTest {
 
     @Test fun acceptsCommaDecimalSeparator() {
         assertEquals("1.5", UnitConverter.convert("150", "Длина", "см", "м"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsScientificNotationToPreventHugeExpandedValues() {
+        UnitConverter.convert("1e999999999", "Длина", "м", "км")
     }
 
     @Test(expected = IllegalArgumentException::class)
