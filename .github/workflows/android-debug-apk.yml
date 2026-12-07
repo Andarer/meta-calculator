@@ -2,8 +2,11 @@ name: Build Debug APK
 
 on:
   push:
-    branches: [ "main", "development" ]
+    branches: [ "development" ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -42,6 +45,11 @@ jobs:
             echo "::warning::META_DEBUG_KEYSTORE_BASE64 is not configured; this CI APK uses an ephemeral runner debug key and is not guaranteed to update a previous CI APK."
           fi
 
+      - name: Set version metadata
+        run: |
+          echo "META_VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "META_VERSION_NAME=0.1-dev.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+
       - name: Run unit tests
         run: gradle :app:testDebugUnitTest
 
@@ -50,6 +58,23 @@ jobs:
 
       - name: Build Debug APK
         run: gradle :app:assembleDebug
+
+      - name: Generate SHA-256
+        run: |
+          cd app/build/outputs/apk/debug
+          sha256sum app-debug.apk > app-debug.apk.sha256
+
+      - name: Publish Debug prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: debug-build-${{ github.run_number }}
+          name: MetaCalculator Debug ${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          generate_release_notes: false
+          files: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/app-debug.apk.sha256
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
