@@ -150,6 +150,8 @@ object UpdateManager {
             connection.readTimeout = readTimeout
             connection.instanceFollowRedirects = false
             connection.requestMethod = "GET"
+            connection.setRequestProperty("Accept", "application/vnd.github+json")
+            connection.setRequestProperty("User-Agent", "MetaCalculator-Android")
             val status = connection.responseCode
             if (status in 300..399) {
                 val location = connection.getHeaderField("Location")
@@ -167,8 +169,6 @@ object UpdateManager {
         val c = openFollowingRedirects(url, hosts, 12000, 20000)
         try {
             require(c.responseCode in 200..299) { "GitHub HTTP ${c.responseCode}" }
-            c.setRequestProperty("Accept", "application/vnd.github+json")
-            c.setRequestProperty("User-Agent", "MetaCalculator-Android")
             require(c.contentLength < 0 || c.contentLength.toLong() <= MAX_JSON_SIZE) { "Ответ GitHub слишком большой" }
             val out = StringBuilder()
             c.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
@@ -196,7 +196,6 @@ object UpdateManager {
         )
         try {
             require(c.responseCode in 200..299) { "Загрузка APK: HTTP ${c.responseCode}" }
-            c.setRequestProperty("User-Agent", "MetaCalculator-Android")
             require(c.contentLength < 0 || c.contentLength.toLong() <= MAX_APK_SIZE) { "APK слишком большой" }
             c.inputStream.use { input ->
                 file.outputStream().buffered().use { output ->
