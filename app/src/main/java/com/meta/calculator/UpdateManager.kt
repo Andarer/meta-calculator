@@ -108,7 +108,7 @@ object UpdateManager {
             c.readTimeout = 30000
             c.setRequestProperty("User-Agent", "MetaCalculator-Android")
             require(c.responseCode in 200..299) { "APK HTTP ${c.responseCode}" }
-            require(c.contentLengthLong <= MAX_APK_SIZE) { "APK слишком большой" }
+            require(c.contentLength < 0 || c.contentLength.toLong() <= MAX_APK_SIZE) { "APK слишком большой" }
             c.inputStream.use { input ->
                 file.outputStream().buffered().use { output ->
                     val b = ByteArray(8192)
