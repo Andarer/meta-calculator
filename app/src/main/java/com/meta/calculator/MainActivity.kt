@@ -520,6 +520,8 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         Text(updateStatus, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+        UnitConverterPanel()
+
         OutlinedButton(
             onClick = { scientificMode = !scientificMode },
             modifier = Modifier.fillMaxWidth()
@@ -639,3 +641,119 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     }
 }
 
+
+@Composable
+private fun UnitConverterPanel() {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var category by rememberSaveable { mutableStateOf(UnitConverter.categories.first()) }
+    var fromUnit by rememberSaveable { mutableStateOf(UnitConverter.units(UnitConverter.categories.first()).first()) }
+    var toUnit by rememberSaveable { mutableStateOf(UnitConverter.units(UnitConverter.categories.first())[1]) }
+    var input by rememberSaveable { mutableStateOf("1") }
+    val availableUnits = UnitConverter.units(category)
+    val result = remember(input, category, fromUnit, toUnit) {
+        runCatching { UnitConverter.convert(input, category, fromUnit, toUnit) }
+            .getOrElse { "—" }
+    }
+
+    OutlinedButton(
+        onClick = { expanded = !expanded },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(if (expanded) "Скрыть конвертер" else "Конвертер единиц")
+    }
+    if (expanded) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ConverterDropdown(
+                    label = "Категория",
+                    selected = category,
+                    options = UnitConverter.categories,
+                    onSelected = { selected ->
+                        category = selected
+                        val units = UnitConverter.units(selected)
+                        fromUnit = units.first()
+                        toUnit = units.getOrElse(1) { units.first() }
+                    }
+                )
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { if (it.length <= 64) input = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Значение") }
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        ConverterDropdown(
+                            label = "Из",
+                            selected = fromUnit,
+                            options = availableUnits,
+                            onSelected = { fromUnit = it }
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        ConverterDropdown(
+                            label = "В",
+                            selected = toUnit,
+                            options = availableUnits,
+                            onSelected = { toUnit = it }
+                        )
+                    }
+                }
+                Text("Результат", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    text = "$result $toUnit",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    "Работает автономно, без подключения к интернету.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConverterDropdown(
+    label: String,
+    selected: String,
+    options: List<String>,
+    onSelected: (String) -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall)
+        Box {
+            OutlinedButton(
+                onClick = { menuExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+            ) {
+                Text(selected, maxLines = 1)
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            onSelected(option)
+                            menuExpanded = false
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
