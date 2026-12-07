@@ -41,7 +41,7 @@ MetaCalculator — автономный многофункциональный �
 - [О приложении](docs/ABOUT.md) · [Функции](docs/FEATURES.md) · [Архитектура](docs/ARCHITECTURE.md)
 - [Совместимость](docs/COMPATIBILITY.md) · [Обновления](docs/UPDATES.md) · [Установка](docs/INSTALLATION.md) · [Подписи](docs/SIGNING.md)
 - [Темы](docs/THEMES.md) · [Иконки](docs/ICONS.md) · [Конфиденциальность](docs/PRIVACY.md)
-- [Дорожная карта](docs/ROADMAP.md) · [История изменений](CHANGELOG.md) · [Участие](CONTRIBUTING.md)
+- [Технический аудит](docs/AUDIT.md) · [Дорожная карта](docs/ROADMAP.md) · [История изменений](CHANGELOG.md) · [Участие](CONTRIBUTING.md)
 
 ## Ссылки
 
