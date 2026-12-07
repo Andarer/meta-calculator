@@ -1,9 +1,12 @@
 package com.meta.calculator
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.verticalScroll
@@ -15,6 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,24 +62,43 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     var scientificMode by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var historySearch by rememberSaveable { mutableStateOf("") }
+    var showArchivedHistory by rememberSaveable { mutableStateOf(false) }
+    var historyMessage by rememberSaveable { mutableStateOf("") }
+    var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
     val prefs = remember { context.getSharedPreferences("meta_calculator", 0) }
     var angleMode by rememberSaveable {
         mutableStateOf(prefs.getString("angle_mode", "DEGREES") ?: "DEGREES")
     }
     val angleUnit = if (angleMode == "DEGREES") AngleUnit.DEGREES else AngleUnit.RADIANS
     val history = remember {
-        mutableStateListOf<String>().apply {
-            runCatching {
-                val saved = org.json.JSONArray(prefs.getString("history", "[]") ?: "[]")
-                for (i in 0 until saved.length()) add(saved.getString(i))
-            }
+        mutableStateListOf<HistoryEntry>().apply {
+            addAll(HistoryStore.load(prefs))
         }
     }
 
     fun persistHistory() {
-        val saved = org.json.JSONArray()
-        history.forEach { saved.put(it) }
-        prefs.edit().putString("history", saved.toString()).apply()
+        HistoryStore.save(prefs, history)
+    }
+
+    val importHistoryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val stream = context.contentResolver.openInputStream(uri)
+                    ?: error("Не удалось открыть файл")
+                stream.use { HistoryStore.importJson(it) }
+            }.onSuccess { imported ->
+                val merged = HistoryStore.merge(history.toList(), imported)
+                history.clear()
+                history.addAll(merged)
+                persistHistory()
+                historyMessage = "Импортировано записей: ${imported.size}"
+            }.onFailure { error ->
+                historyMessage = "Ошибка импорта: ${error.message ?: "неверный файл"}"
+            }
+        }
     }
     val operators = setOf('+', '-', '×', '÷', '^')
 
@@ -197,10 +222,17 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             expr = stripTrailingZeros(res)
             display = expr
             justEvaluated = true
-            val entry = "$raw = $display"
+            val entry = HistoryEntry(
+                id = UUID.randomUUID().toString(),
+                expression = raw,
+                result = display,
+                timestamp = System.currentTimeMillis()
+            )
             history.add(0, entry)
-            if (history.size > 50) {
-                history.removeLast()
+            while (history.size > HistoryStore.MAX_ENTRIES) {
+                val removable = history.indexOfLast { !it.pinned }
+                if (removable < 0) break
+                history.removeAt(removable)
             }
             persistHistory()
         } catch (_: Exception) {
@@ -249,24 +281,146 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         Text(if (showHistory) "Скрыть историю" else "История: ${history.size}")
                     }
                     if (showHistory) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            history.forEach { item ->
-                                Text(item, style = MaterialTheme.typography.bodySmall,
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = historySearch,
+                                onValueChange = { historySearch = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text("Поиск по истории") }
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = !showArchivedHistory,
+                                    onClick = { showArchivedHistory = false },
+                                    label = { Text("Активные") }
+                                )
+                                FilterChip(
+                                    selected = showArchivedHistory,
+                                    onClick = { showArchivedHistory = true },
+                                    label = { Text("Архив") }
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = {
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/json"
+                                        putExtra(Intent.EXTRA_SUBJECT, "MetaCalculator — история")
+                                        putExtra(Intent.EXTRA_TEXT, HistoryStore.exportJson(history.toList()))
+                                    }
+                                    context.startActivity(Intent.createChooser(send, "Экспорт истории"))
+                                }) { Text("Экспорт") }
+                                TextButton(onClick = {
+                                    historyMessage = ""
+                                    importHistoryLauncher.launch("application/json")
+                                }) { Text("Импорт") }
+                                TextButton(onClick = { showClearHistoryDialog = true }) {
+                                    Text("Очистить")
+                                }
+                            }
+                            if (historyMessage.isNotBlank()) {
+                                Text(historyMessage, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            TextButton(onClick = {
-                                history.clear()
-                                persistHistory()
-                            }) { Text("Очистить историю") }
+                            val query = historySearch.trim().lowercase()
+                            val visibleEntries = history
+                                .filter { it.archived == showArchivedHistory }
+                                .filter {
+                                    query.isBlank() ||
+                                        it.expression.lowercase().contains(query) ||
+                                        it.result.lowercase().contains(query)
+                                }
+                                .sortedWith(compareByDescending<HistoryEntry> { it.pinned }
+                                    .thenByDescending { it.timestamp })
+                            if (visibleEntries.isEmpty()) {
+                                Text("Записей не найдено", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            visibleEntries.forEach { item ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                DateFormat.getDateTimeInstance(
+                                                    DateFormat.SHORT, DateFormat.SHORT
+                                                ).format(Date(item.timestamp)),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            if (item.pinned) {
+                                                Text("Закреплено", style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary)
+                                            }
+                                        }
+                                        Text(item.expression, style = MaterialTheme.typography.bodyMedium)
+                                        Text(item.result, style = MaterialTheme.typography.titleLarge)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            TextButton(onClick = {
+                                                expr = item.expression
+                                                display = item.expression
+                                                justEvaluated = false
+                                            }) { Text("Повторить") }
+                                            TextButton(onClick = {
+                                                val index = history.indexOfFirst { it.id == item.id }
+                                                if (index >= 0) history[index] = item.copy(pinned = !item.pinned)
+                                                persistHistory()
+                                            }) { Text(if (item.pinned) "Открепить" else "Закрепить") }
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            TextButton(onClick = {
+                                                val index = history.indexOfFirst { it.id == item.id }
+                                                if (index >= 0) history[index] = item.copy(archived = !item.archived)
+                                                persistHistory()
+                                            }) { Text(if (item.archived) "Вернуть" else "В архив") }
+                                            TextButton(onClick = {
+                                                history.removeAll { it.id == item.id }
+                                                persistHistory()
+                                            }) { Text("Удалить") }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     } else {
-                        history.take(3).forEach { item ->
-                            Text(item, style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        history.filter { !it.archived }
+                            .sortedWith(compareByDescending<HistoryEntry> { it.pinned }
+                                .thenByDescending { it.timestamp })
+                            .take(3)
+                            .forEach { item ->
+                                Text(
+                                    "${item.expression} = ${item.result}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                     }
                 }
             }
+        }
+
+        if (showClearHistoryDialog) {
+            AlertDialog(
+                onDismissRequest = { showClearHistoryDialog = false },
+                title = { Text("Очистить историю?") },
+                text = { Text("Будут удалены все расчёты, включая закреплённые и архивные записи.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        history.clear()
+                        persistHistory()
+                        historyMessage = "История очищена"
+                        showClearHistoryDialog = false
+                    }) { Text("Удалить") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearHistoryDialog = false }) { Text("Отмена") }
+                }
+            )
         }
 
         Spacer(Modifier.height(8.dp))
