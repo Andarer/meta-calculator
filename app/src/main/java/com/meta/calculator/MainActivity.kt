@@ -275,7 +275,7 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                     textAlign = TextAlign.End,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (history.isNotEmpty()) {
+                {
                     Spacer(Modifier.height(8.dp))
                     TextButton(onClick = { showHistory = !showHistory }) {
                         Text(if (showHistory) "Скрыть историю" else "История: ${history.size}")
