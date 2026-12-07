@@ -25,8 +25,9 @@ class DecimalEngineTest {
 
     @Test fun supportsContextualPercent() {
         assertEquals("200+20", DecimalEngine.applyPercent("200+10"))
-        assertEquals("200+0.1", DecimalEngine.applyPercent("200+(10)"))
+        assertEquals("200+20", DecimalEngine.applyPercent("200+(10)"))
         assertEquals("0.1", DecimalEngine.applyPercent("10"))
+        assertEquals("200-20", DecimalEngine.applyPercent("200-(10)"))
     }
 
     @Test(expected = IllegalArgumentException::class)
