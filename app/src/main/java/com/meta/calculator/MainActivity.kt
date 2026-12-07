@@ -5,8 +5,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -22,9 +25,9 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun CalculatorScreen() {
-    var expr by remember { mutableStateOf("") }
-    var display by remember { mutableStateOf("0") }
-    var justEvaluated by remember { mutableStateOf(false) }
+    var expr by rememberSaveable { mutableStateOf("") }
+    var display by rememberSaveable { mutableStateOf("0") }
+    var justEvaluated by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("meta_calculator", 0) }
     val history = remember {
@@ -193,7 +196,7 @@ fun CalculatorScreen() {
     )
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
