@@ -29,6 +29,9 @@ fun CalculatorScreen() {
     var display by rememberSaveable { mutableStateOf("0") }
     var justEvaluated by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updateStatus by remember { mutableStateOf("Проверка обновлений доступна вручную") }
+    var updateBusy by remember { mutableStateOf(false) }
     val prefs = remember { context.getSharedPreferences("meta_calculator", 0) }
     val history = remember {
         mutableStateListOf<String>().apply {
@@ -47,6 +50,7 @@ fun CalculatorScreen() {
     val operators = setOf('+', '-', '×', '÷')
 
     fun push(token: String) {
+        if (expr.length >= 512) return
         if (display == "Error") {
             expr = ""
             display = "0"
@@ -257,6 +261,41 @@ fun CalculatorScreen() {
         }
 
         Spacer(Modifier.height(8.dp))
+
+        OutlinedButton(
+            onClick = {
+                val pending = updateInfo
+                if (pending != null) {
+                    updateBusy = true
+                    UpdateManager.install(context, pending) { message ->
+                        updateStatus = message
+                        updateBusy = false
+                    }
+                } else {
+                    updateBusy = true
+                    updateStatus = "Проверяю GitHub Releases…"
+                    UpdateManager.check(context) { result ->
+                        updateBusy = false
+                        result.fold(
+                            onSuccess = { info ->
+                                updateInfo = info
+                                updateStatus = if (info == null) "Установлена последняя версия"
+                                    else "Доступна версия ${info.versionName}"
+                            },
+                            onFailure = { error ->
+                                updateStatus = "Проверка не удалась: ${error.message ?: "ошибка сети"}"
+                            }
+                        )
+                    }
+                }
+            },
+            enabled = !updateBusy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (updateInfo == null) "Проверить обновления" else "Установить ${updateInfo?.versionName}")
+        }
+        Text(updateStatus, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         buttons.forEach { row ->
             Row(
