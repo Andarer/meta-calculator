@@ -71,6 +71,16 @@ object MathEngine {
     ) {
         var position: Int = 0
             private set
+        private var recursionDepth = 0
+
+        private fun enterDepth() {
+            recursionDepth++
+            require(recursionDepth <= 64) { "Expression nesting is too deep" }
+        }
+
+        private fun leaveDepth() {
+            recursionDepth--
+        }
 
         fun atEnd() = position >= source.length
         fun skipWhitespace() {
@@ -104,17 +114,28 @@ object MathEngine {
 
         private fun parseUnary(): Double {
             skipWhitespace()
-            return when {
-                consume('+') -> parseUnary()
-                consume('-') -> -parseUnary()
-                else -> parsePower()
+            var negative = false
+            while (true) {
+                when {
+                    consume('+') -> Unit
+                    consume('-') -> negative = !negative
+                    else -> break
+                }
+                skipWhitespace()
             }
+            val value = parsePower()
+            return if (negative) -value else value
         }
 
         private fun parsePower(): Double {
-            val base = parsePrimary()
-            skipWhitespace()
-            return if (consume('^')) base.pow(parseUnary()) else base
+            enterDepth()
+            try {
+                val base = parsePrimary()
+                skipWhitespace()
+                return if (consume('^')) base.pow(parseUnary()) else base
+            } finally {
+                leaveDepth()
+            }
         }
 
         private fun parsePrimary(): Double {

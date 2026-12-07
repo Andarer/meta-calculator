@@ -121,7 +121,7 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     val operators = setOf('+', '-', '×', '÷', '^')
 
     fun push(token: String) {
-        if (expr.length >= 512) return
+        if (expr.length + token.length > 512) return
         if (display == "Error") {
             expr = ""
             display = "0"
@@ -135,7 +135,12 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         // аккуратно: не даём начать с оператора (кроме "-")
         if (expr.isEmpty() && token in listOf("+", "×", "÷")) return
         if (token == ".") {
-            if (expr.isEmpty() || expr.last() in operators) {
+            if (expr.isNotEmpty() && (expr.last() == ')' || expr.last().isLetter())) {
+                expr += "×0."
+                display = expr
+                return
+            }
+            if (expr.isEmpty() || expr.last() in operators || expr.last() == '(') {
                 expr += "0."
                 display = expr
                 return
@@ -158,6 +163,11 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                 display = expr
                 return
             }
+        }
+        if (expr.isNotEmpty() && token.firstOrNull()?.isDigit() == true &&
+            (expr.last() == ')' || expr.last().isLetter())
+        ) {
+            expr += "×"
         }
         expr += token
         display = expr
@@ -207,8 +217,10 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     fun applyPercent() {
         justEvaluated = false
         if (display == "Error" || expr.isBlank()) return
-        runCatching { MathEngine.applyPercent(expr, angleUnit) }
-            .onSuccess {
+        runCatching {
+            runCatching { DecimalEngine.applyPercent(expr) }
+                .getOrElse { MathEngine.applyPercent(expr, angleUnit) }
+        }.onSuccess {
                 expr = it
                 display = expr
             }
@@ -232,12 +244,18 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         val raw = expr.trim()
         if (raw.isBlank()) return
         try {
-            val res = MathEngine.eval(raw, angleUnit)
-            if (!res.isFinite()) {
-                display = "Error"
-                return
+            val decimalResult = runCatching { DecimalEngine.eval(raw) }.getOrNull()
+            val resultText = if (decimalResult != null) {
+                DecimalEngine.format(decimalResult)
+            } else {
+                val scientificResult = MathEngine.eval(raw, angleUnit)
+                if (!scientificResult.isFinite()) {
+                    display = "Error"
+                    return
+                }
+                stripTrailingZeros(scientificResult)
             }
-            expr = stripTrailingZeros(res)
+            expr = resultText
             display = expr
             justEvaluated = true
             val entry = HistoryEntry(

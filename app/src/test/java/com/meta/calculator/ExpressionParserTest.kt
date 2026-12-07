@@ -66,6 +66,11 @@ class MathEngineTest {
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnknownFunction() { MathEngine.eval("hack(1)") }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsExcessiveNesting() {
+        MathEngine.eval("(".repeat(65) + "1" + ")".repeat(65))
+    }
+
     @Test fun formatsDecimalResultsWithoutScientificNotation() {
         assertEquals("2", stripTrailingZeros(2.0))
         assertEquals("2.5", stripTrailingZeros(2.5000))
