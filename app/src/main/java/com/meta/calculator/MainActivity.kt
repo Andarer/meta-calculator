@@ -132,20 +132,40 @@ fun CalculatorScreen() {
     fun applyPercent() {
         justEvaluated = false
         if (display == "Error" || expr.isBlank()) return
-        val last = expr.last()
-        if (last in operators || last == '.') return
-        var index = expr.length - 1
-        while (index >= 0 && (expr[index].isDigit() || expr[index] == '.')) {
-            index--
-        }
+        if (expr.last() in operators || expr.last() == '.') return
+
+        var index = expr.lastIndex
+        while (index >= 0 && (expr[index].isDigit() || expr[index] == '.')) index--
         val numberStart = index + 1
-        val hasUnaryMinus = index >= 0 &&
-            expr[index] == '-' &&
+        val unaryMinus = index >= 0 && expr[index] == '-' &&
             (index == 0 || expr[index - 1] in operators)
-        val signedStart = if (hasUnaryMinus) index else numberStart
+        val signedStart = if (unaryMinus) index else numberStart
         val number = expr.substring(signedStart).toDoubleOrNull() ?: return
-        val percent = stripTrailingZeros(number / 100)
-        expr = expr.substring(0, signedStart) + percent
+
+        var depth = 0
+        var lastBinaryIndex = -1
+        var lastBinaryOperator: Char? = null
+        for (i in 0 until signedStart) {
+            when (expr[i]) {
+                '(' -> depth++
+                ')' -> depth--
+                '+', '-', '×', '÷' -> {
+                    val unary = i == 0 || expr[i - 1] in operators || expr[i - 1] == '('
+                    if (depth == 0 && !unary) {
+                        lastBinaryIndex = i
+                        lastBinaryOperator = expr[i]
+                    }
+                }
+            }
+        }
+        val value = if (lastBinaryOperator == '+' || lastBinaryOperator == '-') {
+            val base = ExpressionParser.eval(expr.substring(0, lastBinaryIndex))
+            base * number / 100.0
+        } else {
+            number / 100.0
+        }
+        if (!value.isFinite()) return
+        expr = expr.substring(0, signedStart) + stripTrailingZeros(value)
         display = expr
     }
 
@@ -288,6 +308,7 @@ fun CalculatorScreen() {
  */
 object ExpressionParser {
     fun eval(input: String): Double {
+        require(input.length <= 512) { "Expression is too long" }
         val parser = Parser(input)
         val result = parser.parseExpression()
         parser.skipWhitespace()
