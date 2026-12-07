@@ -30,6 +30,8 @@ android {
                 storePassword System.getenv("META_DEBUG_KEYSTORE_PASSWORD")
                 keyAlias System.getenv("META_DEBUG_KEY_ALIAS")
                 keyPassword System.getenv("META_DEBUG_KEY_PASSWORD")
+                v1SigningEnabled true
+                v2SigningEnabled true
             }
         }
         if (releaseKeystorePath) {
@@ -38,6 +40,8 @@ android {
                 storePassword System.getenv("META_RELEASE_KEYSTORE_PASSWORD")
                 keyAlias System.getenv("META_RELEASE_KEY_ALIAS")
                 keyPassword System.getenv("META_RELEASE_KEY_PASSWORD")
+                v1SigningEnabled true
+                v2SigningEnabled true
             }
         }
     }
