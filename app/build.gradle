@@ -1,10 +1,10 @@
-def debugKeystorePath = System.getenv("META_DEBUG_KEYSTORE_PATH")
-def releaseKeystorePath = System.getenv("META_RELEASE_KEYSTORE_PATH")
-
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
 }
+
+def debugKeystorePath = System.getenv("META_DEBUG_KEYSTORE_PATH")
+def releaseKeystorePath = System.getenv("META_RELEASE_KEYSTORE_PATH")
 
 android {
     namespace 'com.meta.calculator'
