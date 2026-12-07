@@ -87,7 +87,7 @@ object UpdateManager {
                     part.delete()
                     throw e
                 }
-            }.getOrElse { "Ошибка обновления: \${it.message ?: "неизвестная ошибка"}" }
+            }.getOrElse { error -> "Ошибка обновления: " + (error.message ?: "неизвестная ошибка") }
             main.post { callback(message) }
         }.start()
     }

@@ -45,6 +45,7 @@ fun MetaCalculatorApp() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     var expr by rememberSaveable { mutableStateOf("") }
