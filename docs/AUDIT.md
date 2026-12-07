@@ -48,30 +48,30 @@ Run: https://github.com/Andarer/meta-calculator/actions/runs/47857728245
 ## Аудит CI/CD и найденные недочёты
 
 Исправлено в текущей пачке:
-- В Release workflow добавлен `persist-credentials: false` для checkout. Build job не нуждается в сохранённом GitHub token; это сокращает доступность токена для Gradle-сборки и сторонних скриптов.
-- В AndroidManifest подключена иконка приложения. Ранее в Manifest не было `android:icon`, поэтому созданные launcher resources не могли отображаться как иконка приложения.
+- В AndroidManifest подключена иконка приложения. Ранее в Manifest не было `android:icon`, поэтому launcher resources не отображались как иконка приложения.
 - Устранена устаревшая документация аудита: предыдущий commit, номер CI, количество коммитов и перечень функций не соответствовали последней проверке.
 - Исправлен CHANGELOG: несколько одинаковых заголовков Unreleased объединены; буквальная последовательность `\\n` удалена.
 
 Проверено:
-- Debug build: checkout без сохранения credentials; read-only permissions; publish job отдельно получает contents:write.
-- Release build: read-only permissions; publish job отдельно получает contents:write; checkout теперь без сохранения credentials.
+- Debug и Release checkout уже используют `persist-credentials: false`; сохранённый checkout token не передаётся в последующие Gradle build steps.
+- Debug и Release build jobs имеют read-only permissions; publish jobs отдельно получают `contents:write`.
 - CodeQL: Kotlin/Java и GitHub Actions анализируются отдельными jobs.
 - Gradle Wrapper фиксирует версию и SHA-256 дистрибутива.
 - Зависимости отслеживаются Dependabot.
-- Debug workflow действительно выполняет unit tests, Android Lint, APK build, checksum и upload artifact.
+- Debug workflow выполняет unit tests, Android Lint, APK build, checksum и upload artifact.
+- Для последнего commit с иконкой запущены новые Debug CI и CodeQL; результаты ещё ожидаются.
 
 ## Открытые риски и действия владельца
 
 ### GitHub и подписи
-- На момент сравнения `main...development`: development опережает main на 79 коммитов и не отстаёт. Все изменения этой работы выполняются только в development.
+- На момент сравнения `main...development`: development опережает main на 85 коммитов и не отстаёт. Все изменения этой работы выполняются только в development.
 - Branch protection / rulesets не подтверждены как включённые. Нужно настроить запрет force-push/удаления и обязательные CI checks; для main — обязательный Pull Request.
 - Debug keystore не добавлен в GitHub Actions Secrets: Debug APK доступен как Actions artifact, но не публикуется как постоянный Debug prerelease.
 - Release keystore и секреты Release нужно добавить до первого стабильного выпуска.
 - Потеря/замена signing key блокирует обычное обновление поверх установленной версии.
 - SHA-256 из того же релиза не является независимой подписью издателя.
 - 2FA, recovery codes, содержимое GitHub Secrets и сторонние GitHub App permissions нельзя подтвердить по публичному дереву.
-- CodeQL workflow завершился успешно, но отдельная проверка списка findings и Dependabot alerts остаётся обязательной.
+- CodeQL workflow завершился успешно для исходного commit, но отдельная проверка списка findings и Dependabot alerts остаётся обязательной.
 
 ### Android и продукт
 - Android 5.0/API 21 runtime install/update ещё не проверены на реальном устройстве или эмуляторе.
