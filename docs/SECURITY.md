@@ -2,34 +2,39 @@
 
 ## Реализованные меры
 
-- minSdk 21; проверка совместимости API в Android Lint.
-- Только launcher Activity экспортируется наружу; FileProvider закрыт и выдаёт временный URI-доступ.
-- Cleartext traffic запрещён; сеть работает по HTTPS.
+- Минимальная целевая версия Android — API 21; совместимость должна подтверждаться runtime-тестом.
+- Наружу экспортируется только launcher Activity.
+- FileProvider имеет динамический authority на основе application ID, закрыт через `exported=false` и выдаёт временный URI-доступ.
+- Cleartext traffic запрещён; сетевые запросы используют HTTPS.
 - Android Auto Backup отключён до появления контролируемого backup/restore.
-- История хранится в приватных SharedPreferences.
-- Updater проверяет канал, package ID, versionCode, схему манифеста и URL GitHub Release.
-- Updater ограничивает размер JSON/APK, проверяет конечный host после HTTPS redirect, скачивает во временный файл и сверяет SHA-256.
-- APK передаётся системному установщику; Android проверяет сертификат APK и требует подтверждение пользователя.
+- История хранится в приватном хранилище приложения (SharedPreferences).
+- Updater разделяет каналы по package ID, проверяет channel, package name, versionCode, schema и соответствие APK URL выбранному GitHub Release tag.
+- Updater ограничивает размеры JSON и APK, скачивает APK во временный файл и сверяет SHA-256.
+- Redirects обрабатываются вручную: каждый переход проверяется на HTTPS и точное вхождение host в allowlist до следующего соединения. Автоматическое следование redirect отключено.
+- APK передаётся системному Android Package Installer. Android проверяет подпись и требует подтверждение пользователя.
+- Версия приложения считывается через AndroidX PackageInfoCompat для совместимости с разными API.
 - GitHub Actions actions закреплены по commit SHA.
-- Build jobs имеют contents:read; право contents:write выделено только publish jobs.
+- Build jobs имеют `contents:read`; `contents:write` доступен только publish job.
 - Gradle Wrapper фиксирует версию Gradle и SHA-256 дистрибутива.
-- Dependabot проверяет Gradle и GitHub Actions; CodeQL добавлен для Kotlin и Actions.
+- Dependabot и CodeQL настроены для Gradle/Kotlin и GitHub Actions.
 
-## Открытые риски
+## Открытые риски и ограничения
 
 - SHA-256 из того же GitHub Release не является независимой подписью издателя. Основная гарантия происхождения APK — сохранность signing key и проверка сертификата Android.
-- GitHub branch protection / rulesets не включены: владелец должен настроить их в Settings.
-- GitHub Secrets, 2FA, recovery codes и права сторонних GitHub Apps нельзя проверить по публичному дереву.
-- Debug и Release требуют отдельных постоянных ключей. Debug prerelease не публикуется без Debug keystore; Release не выйдет без Release keystore.
-- Реальная установка/обновление на Android 5.0/API 21 и актуальном Android ещё требует ручного теста.
-- Разрешение REQUEST_INSTALL_PACKAGES ограничено политикой Google Play. Для распространения через Play Store нужно отдельно оценить соответствие policy; для прямой установки APK Android покажет пользователю системное подтверждение.
-- Нет переносимого backup/restore, полного архива истории с закреплением/архивом, OCR, импорта документов, валютных/единичных конвертеров и календарных тем.
+- Постоянные Debug и Release keystore пока не настроены в GitHub Actions Secrets. Поэтому Debug сборка доступна как Actions artifact, но не публикуется как update prerelease; стабильный Release также пока не готов к публикации.
+- Branch protection / rulesets для `main` и `development` не включены.
+- 2FA, recovery codes, GitHub Secrets и разрешения сторонних GitHub Apps нельзя подтвердить по публичному дереву.
+- Реальная установка и обновление на Android 5.0/API 21 и актуальном Android требуют ручного тестирования.
+- Разрешение REQUEST_INSTALL_PACKAGES требует отдельной оценки политики Google Play. Для прямого распространения APK пользователь подтверждает установку системным установщиком.
+- Текущий математический движок использует Double; он не предназначен для бухгалтерской точности финансовых расчётов.
+- Пока отсутствуют переносимый backup/restore, расширенное управление историей, конвертеры, OCR и импорт документов, уравнения и календарные темы.
 
-## Что должен сделать владелец репозитория
+## Действия владельца
 
-1. Включить 2FA GitHub и сохранить recovery codes офлайн.
-2. Создать отдельные постоянные Debug и Release keystore, добавить их в GitHub Actions Secrets.
-3. Защитить main и development: PR review, обязательные checks, запрет force-push и удаления.
-4. Проверить Security/Dependabot alerts и доступ подключённых GitHub Apps.
-5. Хранить Release keystore и резервную копию офлайн.
-6. Перед первым стабильным выпуском проверить APK подписью, checksum и обновлением поверх предыдущей версии.
+1. Создать отдельные постоянные Debug и Release keystore и добавить их в GitHub Actions Secrets.
+2. Сохранить резервную копию Release keystore офлайн.
+3. Включить 2FA GitHub и сохранить recovery codes отдельно.
+4. Защитить `main` и `development`: запрет force-push/удаления, обязательные CI checks, PR для main.
+5. Проверить Security/Dependabot alerts и разрешения подключённых GitHub Apps.
+6. Перед первым стабильным выпуском проверить подпись APK и обновление поверх предыдущей версии.
+7. Просмотреть CodeQL findings в GitHub Security → Code scanning: успешное выполнение workflow само по себе не доказывает отсутствие findings.
