@@ -1,3 +1,6 @@
+def debugKeystorePath = System.getenv("META_DEBUG_KEYSTORE_PATH")
+def releaseKeystorePath = System.getenv("META_RELEASE_KEYSTORE_PATH")
+
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
@@ -20,14 +23,35 @@ android {
     sourceCompatibility JavaVersion.VERSION_17
     targetCompatibility JavaVersion.VERSION_17
         }
+    signingConfigs {
+        if (debugKeystorePath) {
+            debugDistribution {
+                storeFile file(debugKeystorePath)
+                storePassword System.getenv("META_DEBUG_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("META_DEBUG_KEY_ALIAS")
+                keyPassword System.getenv("META_DEBUG_KEY_PASSWORD")
+            }
+        }
+        if (releaseKeystorePath) {
+            releaseDistribution {
+                storeFile file(releaseKeystorePath)
+                storePassword System.getenv("META_RELEASE_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("META_RELEASE_KEY_ALIAS")
+                keyPassword System.getenv("META_RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
             versionNameSuffix "-debug"
             resValue "string", "app_name", "MetaCalculator Debug"
+            if (debugKeystorePath) signingConfig signingConfigs.debugDistribution
         }
         release {
             minifyEnabled false
+            if (releaseKeystorePath) signingConfig signingConfigs.releaseDistribution
         }
     }
 
