@@ -41,7 +41,7 @@ class MathEngineTest {
         assertEquals(1.0, MathEngine.eval("sin(pi/2)", AngleUnit.RADIANS), 0.0000001)
         assertEquals(90.0, MathEngine.eval("asin(1)", AngleUnit.DEGREES), 0.0000001)
         assertEquals(Math.PI / 2.0, MathEngine.eval("asin(1)", AngleUnit.RADIANS), 0.0000001)
-        assertEquals(0.0, MathEngine.eval("cos(180)", AngleUnit.DEGREES), 0.0000001)
+        assertEquals(0.0, MathEngine.eval("cos(90)", AngleUnit.DEGREES), 0.0000001)
     }
 
     @Test fun percentUsesArithmeticContext() {
