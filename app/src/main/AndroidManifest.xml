@@ -3,8 +3,7 @@
     package="com.meta.calculator">
 
     <application
-        android:label="Meta Calculator"
-        android:exported="true">
+        android:label="@string/app_name">
         <activity
             android:name=".MainActivity"
             android:exported="true">
