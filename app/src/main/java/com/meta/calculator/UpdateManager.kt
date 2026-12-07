@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -31,7 +32,9 @@ object UpdateManager {
             val result = runCatching {
                 val packageName = app.packageName
                 val debug = packageName.endsWith(".debug")
-                val currentVersion = app.packageManager.getPackageInfo(packageName, 0).versionCode
+                val packageInfo = app.packageManager.getPackageInfo(packageName, 0)
+                val currentVersion = PackageInfoCompat.getLongVersionCode(packageInfo)
+                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 val release = if (debug) latestUsableDebugRelease() else getJson("$API/releases/latest")
                 val manifestUrl = findAssetUrl(release, "update.json")
                     ?: error("В релизе отсутствует update.json")
@@ -60,7 +63,7 @@ object UpdateManager {
         val app = context.applicationContext
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !app.packageManager.canRequestPackageInstalls()) {
             val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:\${app.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                Uri.parse("package:${app.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
             callback("Разреши установку из этого источника в настройках, затем повтори установку.")
             return
@@ -76,7 +79,7 @@ object UpdateManager {
                     require(sha256(part).equals(update.sha256, true)) { "SHA-256 не совпала. Установка отменена." }
                     if (apk.exists()) require(apk.delete()) { "Не удалось заменить старый APK" }
                     require(part.renameTo(apk)) { "Не удалось сохранить APK" }
-                    val uri = FileProvider.getUriForFile(app, "\${app.packageName}.fileprovider", apk)
+                    val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", apk)
                     val intent = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(uri, "application/vnd.android.package-archive")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -122,16 +125,50 @@ object UpdateManager {
 
     private fun getJson(url: String) = JSONObject(read(url, setOf("api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")))
 
+    /**
+     * Follows redirects manually and validates every hop before connecting.
+     * HttpURLConnection's automatic redirect handling is deliberately disabled
+     * so a trusted GitHub URL cannot silently redirect to an arbitrary host.
+     */
+    private fun openFollowingRedirects(
+        initialUrl: String,
+        allowedHosts: Set<String>,
+        connectTimeout: Int,
+        readTimeout: Int
+    ): HttpURLConnection {
+        var current = URL(initialUrl)
+        repeat(6) {
+            require(
+                current.protocol == "https" &&
+                    current.host in allowedHosts &&
+                    current.userInfo == null &&
+                    (current.port == -1 || current.port == 443)
+            ) { "Недоверенный адрес или redirect GitHub" }
+
+            val connection = current.openConnection() as HttpURLConnection
+            connection.connectTimeout = connectTimeout
+            connection.readTimeout = readTimeout
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = "GET"
+            val status = connection.responseCode
+            if (status in 300..399) {
+                val location = connection.getHeaderField("Location")
+                connection.disconnect()
+                require(!location.isNullOrBlank()) { "Redirect без заголовка Location" }
+                current = URL(current, location)
+            } else {
+                return connection
+            }
+        }
+        error("Слишком много перенаправлений GitHub")
+    }
+
     private fun read(url: String, hosts: Set<String>): String {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = openFollowingRedirects(url, hosts, 12000, 20000)
         try {
-            c.connectTimeout = 12000
-            c.readTimeout = 20000
-            c.instanceFollowRedirects = true
+            require(c.responseCode in 200..299) { "GitHub HTTP ${c.responseCode}" }
             c.setRequestProperty("Accept", "application/vnd.github+json")
             c.setRequestProperty("User-Agent", "MetaCalculator-Android")
-            require(c.responseCode in 200..299) { "GitHub HTTP \${c.responseCode}" }
-            require(c.url.protocol == "https" && c.url.host in hosts) { "Недоверенный redirect GitHub" }
             require(c.contentLength < 0 || c.contentLength.toLong() <= MAX_JSON_SIZE) { "Ответ GitHub слишком большой" }
             val out = StringBuilder()
             c.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
@@ -151,16 +188,15 @@ object UpdateManager {
 
     private fun download(url: String, file: File) {
         require(isReleaseAssetUrl(url)) { "Недопустимый URL APK" }
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = openFollowingRedirects(
+            url,
+            setOf("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"),
+            15000,
+            30000
+        )
         try {
-            c.connectTimeout = 15000
-            c.readTimeout = 30000
-            c.instanceFollowRedirects = true
+            require(c.responseCode in 200..299) { "Загрузка APK: HTTP ${c.responseCode}" }
             c.setRequestProperty("User-Agent", "MetaCalculator-Android")
-            require(c.responseCode in 200..299) { "Загрузка APK: HTTP \${c.responseCode}" }
-            require(c.url.protocol == "https" && c.url.host in setOf(
-                "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"
-            )) { "APK перенаправлен на недоверенный адрес" }
             require(c.contentLength < 0 || c.contentLength.toLong() <= MAX_APK_SIZE) { "APK слишком большой" }
             c.inputStream.use { input ->
                 file.outputStream().buffered().use { output ->
