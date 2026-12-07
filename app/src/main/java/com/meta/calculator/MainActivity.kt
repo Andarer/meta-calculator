@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.math.BigDecimal
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -247,109 +248,95 @@ fun CalculatorScreen() {
  * Поддерживает приоритет операций: ×/÷ выше +/-
  */
 object ExpressionParser {
-
     fun eval(input: String): Double {
-        val s = input.replace("×", "*").replace("÷", "/").replace(" ", "")
-        val tokens = tokenize(s)
-        val rpn = toRpn(tokens)
-        return evalRpn(rpn)
+        val parser = Parser(input)
+        val result = parser.parseExpression()
+        parser.skipWhitespace()
+        require(parser.atEnd()) { "Unexpected character at position ${parser.position}" }
+        return result
     }
 
-    private fun tokenize(s: String): List<String> {
-        val out = mutableListOf<String>()
-        var i = 0
-        while (i < s.length) {
-            val c = s[i]
-            if (c.isDigit() || c == '.') {
-                val start = i
-                var dotCount = if (c == '.') 1 else 0
-                i++
-                while (i < s.length && (s[i].isDigit() || s[i] == '.')) {
-                    if (s[i] == '.') dotCount++
-                    if (dotCount > 1) {
-                        throw IllegalArgumentException("Bad number format")
-                    }
-                    i++
-                }
-                out.add(s.substring(start, i))
-                continue
-            }
-            if (c in charArrayOf('+', '-', '*', '/')) {
-                // упростим: унарный минус -> приклеиваем к числу, если возможно
-                if (c == '-' && (out.isEmpty() || out.last() in listOf("+", "-", "*", "/"))) {
-                    // ожидаем число после
-                    var j = i + 1
-                    if (j < s.length && (s[j].isDigit() || s[j] == '.')) {
-                        val start = i
-                        var dotCount = if (s[j] == '.') 1 else 0
-                        j++
-                        while (j < s.length && (s[j].isDigit() || s[j] == '.')) {
-                            if (s[j] == '.') dotCount++
-                            if (dotCount > 1) {
-                                throw IllegalArgumentException("Bad number format")
-                            }
-                            j++
-                        }
-                        out.add(s.substring(start, j)) // типа "-12.3"
-                        i = j
-                        continue
-                    }
-                }
-                out.add(c.toString())
-                i++
-                continue
-            }
-            throw IllegalArgumentException("Bad char: $c")
+    private class Parser(private val source: String) {
+        var position: Int = 0
+            private set
+
+        fun atEnd() = position >= source.length
+        fun skipWhitespace() {
+            while (!atEnd() && source[position].isWhitespace()) position++
         }
-        return out
-    }
 
-    private fun prec(op: String) = when (op) {
-        "+", "-" -> 1
-        "*", "/" -> 2
-        else -> 0
-    }
-
-    private fun toRpn(tokens: List<String>): List<String> {
-        val out = mutableListOf<String>()
-        val stack = ArrayDeque<String>()
-        for (t in tokens) {
-            if (t.toDoubleOrNull() != null) {
-                out.add(t)
-            } else {
-                while (stack.isNotEmpty() && prec(stack.last()) >= prec(t)) {
-                    out.add(stack.removeLast())
+        fun parseExpression(): Double {
+            var value = parseTerm()
+            while (true) {
+                skipWhitespace()
+                value = when {
+                    consume('+') -> value + parseTerm()
+                    consume('-') -> value - parseTerm()
+                    else -> return value
                 }
-                stack.addLast(t)
             }
         }
-        while (stack.isNotEmpty()) out.add(stack.removeLast())
-        return out
-    }
 
-    private fun evalRpn(rpn: List<String>): Double {
-        val st = ArrayDeque<Double>()
-        for (t in rpn) {
-            val num = t.toDoubleOrNull()
-            if (num != null) {
-                st.addLast(num)
-            } else {
-                if (st.size < 2) {
-                    throw IllegalArgumentException("Bad expression")
+        private fun parseTerm(): Double {
+            var value = parseUnary()
+            while (true) {
+                skipWhitespace()
+                value = when {
+                    consume('×') || consume('*') -> value * parseUnary()
+                    consume('÷') || consume('/') -> value / parseUnary()
+                    else -> return value
                 }
-                val b = st.removeLast()
-                val a = st.removeLast()
-                val r = when (t) {
-                    "+" -> a + b
-                    "-" -> a - b
-                    "*" -> a * b
-                    "/" -> a / b
-                    else -> throw IllegalArgumentException("Bad op: $t")
-                }
-                st.addLast(r)
             }
         }
-        return st.last()
+
+        private fun parseUnary(): Double {
+            skipWhitespace()
+            return when {
+                consume('+') -> parseUnary()
+                consume('-') -> -parseUnary()
+                else -> parsePrimary()
+            }
+        }
+
+        private fun parsePrimary(): Double {
+            skipWhitespace()
+            if (consume('(')) {
+                val value = parseExpression()
+                skipWhitespace()
+                require(consume(')')) { "Missing closing parenthesis" }
+                return value
+            }
+            return parseNumber()
+        }
+
+        private fun parseNumber(): Double {
+            skipWhitespace()
+            val start = position
+            var digits = 0
+            while (!atEnd() && source[position].isDigit()) {
+                position++
+                digits++
+            }
+            if (!atEnd() && source[position] == '.') {
+                position++
+                while (!atEnd() && source[position].isDigit()) {
+                    position++
+                    digits++
+                }
+            }
+            require(digits > 0) { "Number expected at position $start" }
+            val number = source.substring(start, position).toDoubleOrNull()
+            require(number != null && number.isFinite()) { "Invalid number" }
+            return number
+        }
+
+        private fun consume(char: Char): Boolean {
+            if (!atEnd() && source[position] == char) {
+                position++
+                return true
+            }
+            return false
+        }
     }
 }
 
