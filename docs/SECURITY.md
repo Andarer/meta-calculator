@@ -15,14 +15,16 @@
 - Версия приложения считывается через AndroidX PackageInfoCompat для совместимости с разными API.
 - GitHub Actions actions закреплены по commit SHA.
 - Build jobs имеют `contents:read`; `contents:write` доступен только publish job.
+- Checkout в Debug и Release build jobs использует `persist-credentials: false`.
 - Gradle Wrapper фиксирует версию Gradle и SHA-256 дистрибутива.
 - Dependabot и CodeQL настроены для Gradle/Kotlin и GitHub Actions.
+- Launcher icon подключена через Android vector resources; legacy fallback поддерживает API 21+, adaptive icon — API 26+.
 
 ## Открытые риски и ограничения
 
 - SHA-256 из того же GitHub Release не является независимой подписью издателя. Основная гарантия происхождения APK — сохранность signing key и проверка сертификата Android.
 - Постоянные Debug и Release keystore пока не настроены в GitHub Actions Secrets. Поэтому Debug сборка доступна как Actions artifact, но не публикуется как update prerelease; стабильный Release также пока не готов к публикации.
-- Branch protection / rulesets для `main` и `development` не включены.
+- Branch protection / rulesets для `main` и `development` не подтверждены как включённые.
 - 2FA, recovery codes, GitHub Secrets и разрешения сторонних GitHub Apps нельзя подтвердить по публичному дереву.
 - Реальная установка и обновление на Android 5.0/API 21 и актуальном Android требуют ручного тестирования.
 - Разрешение REQUEST_INSTALL_PACKAGES требует отдельной оценки политики Google Play. Для прямого распространения APK пользователь подтверждает установку системным установщиком.
