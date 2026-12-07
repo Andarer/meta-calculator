@@ -15,8 +15,8 @@ android {
         minSdk 21
         resValue "string", "app_name", "MetaCalculator"
         targetSdk 34
-        versionCode 1
-        versionName "0.1"
+        versionCode (System.getenv("META_VERSION_CODE")?.toInteger() ?: 1)
+        versionName (System.getenv("META_VERSION_NAME") ?: "0.1")
     }
 
     compileOptions {
