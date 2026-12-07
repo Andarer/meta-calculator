@@ -27,11 +27,14 @@ object HistoryStore {
 
     fun load(prefs: SharedPreferences): List<HistoryEntry> {
         val current = prefs.getString(STORAGE_KEY, null)
-        if (current != null) return runCatching { decodeEntries(JSONObject(current).optJSONArray("entries") ?: JSONArray()) }
-            .getOrDefault(emptyList())
+        if (current != null && current.length <= MAX_IMPORT_BYTES) {
+            val decoded = runCatching { decodeDocument(current) }.getOrNull()
+            if (decoded != null) return decoded
+        }
 
-        val legacy = runCatching { JSONArray(prefs.getString(LEGACY_KEY, "[]") ?: "[]") }
-            .getOrNull() ?: return emptyList()
+        val legacyText = prefs.getString(LEGACY_KEY, "[]") ?: "[]"
+        if (legacyText.length > MAX_IMPORT_BYTES) return emptyList()
+        val legacy = runCatching { JSONArray(legacyText) }.getOrNull() ?: return emptyList()
         val migrated = ArrayList<HistoryEntry>()
         val now = System.currentTimeMillis()
         for (i in 0 until minOf(legacy.length(), MAX_ENTRIES)) {
@@ -71,9 +74,15 @@ object HistoryStore {
             output.write(buffer, 0, count)
         }
         val source = String(output.toByteArray(), Charset.forName("UTF-8"))
+        return decodeDocument(source)
+    }
+
+    private fun decodeDocument(source: String): List<HistoryEntry> {
+        require(source.length <= MAX_IMPORT_BYTES) { "Файл истории слишком большой" }
         val root = JSONObject(source)
         require(root.optInt("schemaVersion") == 1) { "Неподдерживаемая версия файла истории" }
-        return decodeEntries(root.optJSONArray("entries") ?: JSONArray())
+        val rows = root.optJSONArray("entries") ?: error("В файле нет массива entries")
+        return decodeEntries(rows)
     }
 
     fun merge(existing: List<HistoryEntry>, imported: List<HistoryEntry>): List<HistoryEntry> {
@@ -101,13 +110,14 @@ object HistoryStore {
 
     private fun decodeEntries(rows: JSONArray): List<HistoryEntry> {
         val result = ArrayList<HistoryEntry>()
+        val seenIds = HashSet<String>()
         for (i in 0 until minOf(rows.length(), MAX_ENTRIES)) {
             val row = rows.optJSONObject(i) ?: continue
             val id = row.optString("id", "")
             val expression = row.optString("expression", "")
             val value = row.optString("result", "")
             val timestamp = row.optLong("timestamp", 0L)
-            if (id.isBlank() || id.length > 80) continue
+            if (id.isBlank() || id.length > 80 || !seenIds.add(id)) continue
             if (expression.isBlank() || expression.length > MAX_EXPRESSION_LENGTH) continue
             if (value.length > MAX_RESULT_LENGTH || timestamp <= 0L) continue
             result.add(

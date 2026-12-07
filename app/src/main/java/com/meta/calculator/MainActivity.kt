@@ -136,6 +136,7 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         if (expr.isEmpty() && token in listOf("+", "×", "÷")) return
         if (token == ".") {
             if (expr.isNotEmpty() && (expr.last() == ')' || expr.last().isLetter())) {
+                if (expr.length + 3 > 512) return
                 expr += "×0."
                 display = expr
                 return
@@ -149,6 +150,7 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             if (currentNumber.contains('.')) return
         }
         // не даём два оператора подряд (кроме минуса после оператора как "отрицательное число" — упрощаем и режем)
+        if (expr.isNotEmpty() && expr.last() == '(' && token in listOf("+", "×", "÷", "^")) return
         if (expr.isNotEmpty() && token in listOf("+", "-", "×", "÷", "^")) {
             val last = expr.last().toString()
             if (last in listOf("+", "-", "×", "÷", "^", ".")) {
@@ -167,6 +169,7 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         if (expr.isNotEmpty() && token.firstOrNull()?.isDigit() == true &&
             (expr.last() == ')' || expr.last().isLetter())
         ) {
+            if (expr.length + token.length + 1 > 512) return
             expr += "×"
         }
         expr += token
@@ -198,14 +201,58 @@ fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             return
         }
         if (last == '.') return
-        var index = expr.length - 1
-        while (index >= 0 && (expr[index].isDigit() || expr[index] == '.')) {
-            index--
+        if (last.isLetter()) {
+            var start = expr.lastIndex
+            while (start > 0 && expr[start - 1].isLetter()) start--
+            val minusIndex = start - 1
+            val hasUnaryMinus = minusIndex >= 0 && expr[minusIndex] == '-' &&
+                (minusIndex == 0 || expr[minusIndex - 1] in operators || expr[minusIndex - 1] == '(')
+            expr = if (hasUnaryMinus) {
+                expr.removeRange(minusIndex, minusIndex + 1)
+            } else {
+                val previous = expr.getOrNull(start - 1)
+                val needsMultiply = previous != null &&
+                    (previous.isDigit() || previous.isLetter() || previous == ')')
+                expr.substring(0, start) + (if (needsMultiply) "×-" else "-") + expr.substring(start)
+            }
+            display = expr
+            return
         }
+        if (last == ')') {
+            var start = expr.lastIndex
+            var depth = 0
+            for (i in expr.lastIndex downTo 0) {
+                when (expr[i]) {
+                    ')' -> depth++
+                    '(' -> {
+                        depth--
+                        if (depth == 0) {
+                            start = i
+                            break
+                        }
+                    }
+                }
+            }
+            while (start > 0 && expr[start - 1].isLetter()) start--
+            val minusIndex = start - 1
+            val hasUnaryMinus = minusIndex >= 0 && expr[minusIndex] == '-' &&
+                (minusIndex == 0 || expr[minusIndex - 1] in operators || expr[minusIndex - 1] == '(')
+            expr = if (hasUnaryMinus) {
+                expr.removeRange(minusIndex, minusIndex + 1)
+            } else {
+                val previous = expr.getOrNull(start - 1)
+                val needsMultiply = previous != null &&
+                    (previous.isDigit() || previous.isLetter() || previous == ')')
+                expr.substring(0, start) + (if (needsMultiply) "×-" else "-") + expr.substring(start)
+            }
+            display = expr
+            return
+        }
+        var index = expr.length - 1
+        while (index >= 0 && (expr[index].isDigit() || expr[index] == '.')) index--
         val numberStart = index + 1
-        val hasUnaryMinus = index >= 0 &&
-            expr[index] == '-' &&
-            (index == 0 || expr[index - 1] in operators)
+        val hasUnaryMinus = index >= 0 && expr[index] == '-' &&
+            (index == 0 || expr[index - 1] in operators || expr[index - 1] == '(')
         expr = if (hasUnaryMinus) {
             expr.removeRange(index, index + 1)
         } else {

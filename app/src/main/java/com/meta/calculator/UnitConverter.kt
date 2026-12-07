@@ -44,6 +44,28 @@ object UnitConverter {
         ),
         "Температура" to listOf(
             unit("°C", "1"), unit("°F", "1"), unit("K", "1")
+        ),
+        "Давление" to listOf(
+            unit("Па", "1"), unit("кПа", "1000"), unit("МПа", "1000000"),
+            unit("бар", "100000"), unit("атм", "101325"), unit("psi", "6894.757293168"),
+            unit("мм рт. ст.", "133.322387415")
+        ),
+        "Энергия" to listOf(
+            unit("Дж", "1"), unit("кДж", "1000"), unit("кал", "4.184"),
+            unit("ккал", "4184"), unit("Вт·ч", "3600"), unit("кВт·ч", "3600000")
+        ),
+        "Мощность" to listOf(
+            unit("Вт", "1"), unit("кВт", "1000"), unit("МВт", "1000000"),
+            unit("л.с.", "745.69987158227022")
+        ),
+        "Частота" to listOf(
+            unit("Гц", "1"), unit("кГц", "1000"), unit("МГц", "1000000"),
+            unit("ГГц", "1000000000"), unit("об/мин", "0.01666666666666666666666666666666667")
+        ),
+        "Угол" to listOf(
+            unit("рад", "1"), unit("°", "0.0174532925199432957692369076848861"),
+            unit("град", "0.0157079632679489661923132169163986"),
+            unit("оборот", "6.283185307179586476925286766559005")
         )
     )
 
@@ -62,8 +84,17 @@ object UnitConverter {
             ?: throw IllegalArgumentException("Неизвестная исходная единица")
         val target = categoryUnits.firstOrNull { it.symbol == to }
             ?: throw IllegalArgumentException("Неизвестная целевая единица")
+        if (from == to) return format(amount)
 
-        val result = if (category == "Температура") {
+        val result = if (category == "Частота" && from == "об/мин") {
+            amount.divide(bd("60"), mc).multiply(bd("1"))
+                .divide(target.factorToBase, mc)
+        } else if (category == "Частота" && to == "об/мин") {
+            amount.multiply(bd("60"), mc)
+        } else if (category == "Угол") {
+            val radians = amount.multiply(source.factorToBase, mc)
+            radians.divide(target.factorToBase, mc)
+        } else if (category == "Температура") {
             val celsius = when (from) {
                 "°C" -> amount
                 "°F" -> amount.subtract(bd("32")).multiply(bd("5"), mc).divide(bd("9"), mc)
@@ -80,7 +111,11 @@ object UnitConverter {
             val base = amount.multiply(source.factorToBase, mc).add(source.offsetToBase, mc)
             base.subtract(target.offsetToBase, mc).divide(target.factorToBase, mc)
         }
-        val stripped = result.stripTrailingZeros()
+        return format(result)
+    }
+
+    private fun format(value: BigDecimal): String {
+        val stripped = value.stripTrailingZeros()
         return if (stripped.scale() < 0) stripped.setScale(0).toPlainString()
             else stripped.toPlainString()
     }

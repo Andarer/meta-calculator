@@ -30,6 +30,18 @@ class UnitConverterTest {
         assertEquals("273.15", UnitConverter.convert("0", "Температура", "°C", "K"))
     }
 
+    @Test fun convertsPressureEnergyPowerAndFrequency() {
+        assertEquals("100000", UnitConverter.convert("1", "Давление", "бар", "Па"))
+        assertEquals("3600000", UnitConverter.convert("1", "Энергия", "кВт·ч", "Дж"))
+        assertEquals("1000", UnitConverter.convert("1", "Мощность", "кВт", "Вт"))
+        assertEquals("60", UnitConverter.convert("3600", "Частота", "об/мин", "Гц"))
+        assertEquals("60", UnitConverter.convert("1", "Частота", "Гц", "об/мин"))
+    }
+
+    @Test fun convertsAngles() {
+        assertEquals("3.141592653589793238462643383279498", UnitConverter.convert("180", "Угол", "°", "рад"))
+    }
+
     @Test fun acceptsCommaDecimalSeparator() {
         assertEquals("1.5", UnitConverter.convert("150", "Длина", "см", "м"))
     }
