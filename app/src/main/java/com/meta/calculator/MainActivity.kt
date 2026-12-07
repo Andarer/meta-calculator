@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
@@ -15,16 +16,37 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
+import kotlin.math.*
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { CalculatorScreen() }
+        setContent { MetaCalculatorApp() }
     }
 }
 
 @Composable
-fun CalculatorScreen() {
+fun MetaCalculatorApp() {
+    val context = LocalContext.current
+    val settings = remember { context.getSharedPreferences("meta_calculator_settings", 0) }
+    var themeMode by rememberSaveable {
+        mutableStateOf(settings.getString("theme_mode", "light") ?: "light")
+    }
+    val darkTheme = when (themeMode) {
+        "dark" -> true
+        "system" -> isSystemInDarkTheme()
+        else -> false
+    }
+    MaterialTheme(colorScheme = if (darkTheme) darkColorScheme() else lightColorScheme()) {
+        CalculatorScreen(themeMode, onThemeModeChange = { selected ->
+            themeMode = selected
+            settings.edit().putString("theme_mode", selected).apply()
+        })
+    }
+}
+
+@Composable
+fun CalculatorScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     var expr by rememberSaveable { mutableStateOf("") }
     var display by rememberSaveable { mutableStateOf("0") }
     var justEvaluated by rememberSaveable { mutableStateOf(false) }
@@ -32,6 +54,9 @@ fun CalculatorScreen() {
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var updateStatus by remember { mutableStateOf("Проверка обновлений доступна вручную") }
     var updateBusy by remember { mutableStateOf(false) }
+    var scientificMode by rememberSaveable { mutableStateOf(false) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     val prefs = remember { context.getSharedPreferences("meta_calculator", 0) }
     val history = remember {
         mutableStateListOf<String>().apply {
@@ -47,7 +72,7 @@ fun CalculatorScreen() {
         history.forEach { saved.put(it) }
         prefs.edit().putString("history", saved.toString()).apply()
     }
-    val operators = setOf('+', '-', '×', '÷')
+    val operators = setOf('+', '-', '×', '÷', '^')
 
     fun push(token: String) {
         if (expr.length >= 512) return
@@ -56,7 +81,7 @@ fun CalculatorScreen() {
             display = "0"
             justEvaluated = false
         }
-        if (justEvaluated && (token == "." || token.firstOrNull()?.isDigit() == true)) {
+        if (justEvaluated && (token == "." || token.firstOrNull()?.isDigit() == true || token.firstOrNull()?.isLetter() == true || token == "(")) {
             expr = ""
             display = "0"
         }
@@ -73,13 +98,13 @@ fun CalculatorScreen() {
             if (currentNumber.contains('.')) return
         }
         // не даём два оператора подряд (кроме минуса после оператора как "отрицательное число" — упрощаем и режем)
-        if (expr.isNotEmpty() && token in listOf("+", "-", "×", "÷")) {
+        if (expr.isNotEmpty() && token in listOf("+", "-", "×", "÷", "^")) {
             val last = expr.last().toString()
-            if (last in listOf("+", "-", "×", "÷", ".")) {
+            if (last in listOf("+", "-", "×", "÷", "^", ".")) {
                 if (last == "." && token == "-") {
                     return
                 }
-                if (token == "-" && last in listOf("+", "×", "÷")) {
+                if (token == "-" && last in listOf("+", "×", "÷", "^")) {
                     expr += token
                 } else {
                     expr = expr.dropLast(1) + token
@@ -136,41 +161,11 @@ fun CalculatorScreen() {
     fun applyPercent() {
         justEvaluated = false
         if (display == "Error" || expr.isBlank()) return
-        if (expr.last() in operators || expr.last() == '.') return
-
-        var index = expr.lastIndex
-        while (index >= 0 && (expr[index].isDigit() || expr[index] == '.')) index--
-        val numberStart = index + 1
-        val unaryMinus = index >= 0 && expr[index] == '-' &&
-            (index == 0 || expr[index - 1] in operators)
-        val signedStart = if (unaryMinus) index else numberStart
-        val number = expr.substring(signedStart).toDoubleOrNull() ?: return
-
-        var depth = 0
-        var lastBinaryIndex = -1
-        var lastBinaryOperator: Char? = null
-        for (i in 0 until signedStart) {
-            when (expr[i]) {
-                '(' -> depth++
-                ')' -> depth--
-                '+', '-', '×', '÷' -> {
-                    val unary = i == 0 || expr[i - 1] in operators || expr[i - 1] == '('
-                    if (depth == 0 && !unary) {
-                        lastBinaryIndex = i
-                        lastBinaryOperator = expr[i]
-                    }
-                }
+        runCatching { ExpressionParser.applyPercent(expr) }
+            .onSuccess {
+                expr = it
+                display = expr
             }
-        }
-        val value = if (lastBinaryOperator == '+' || lastBinaryOperator == '-') {
-            val base = ExpressionParser.eval(expr.substring(0, lastBinaryIndex))
-            base * number / 100.0
-        } else {
-            number / 100.0
-        }
-        if (!value.isFinite()) return
-        expr = expr.substring(0, signedStart) + stripTrailingZeros(value)
-        display = expr
     }
 
     fun clearAll() {
@@ -247,13 +242,24 @@ fun CalculatorScreen() {
                 )
                 if (history.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { showHistory = !showHistory }) {
+                        Text(if (showHistory) "Скрыть историю" else "История: ${history.size}")
+                    }
+                    if (showHistory) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            history.forEach { item ->
+                                Text(item, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = {
+                                history.clear()
+                                persistHistory()
+                            }) { Text("Очистить историю") }
+                        }
+                    } else {
                         history.take(3).forEach { item ->
-                            Text(
-                                text = item,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Text(item, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -261,6 +267,22 @@ fun CalculatorScreen() {
         }
 
         Spacer(Modifier.height(8.dp))
+
+        TextButton(onClick = { showSettings = !showSettings }) {
+            Text(if (showSettings) "Скрыть настройки" else "Настройки")
+        }
+        if (showSettings) {
+            Text("Оформление", style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("light" to "Светлая", "dark" to "Тёмная", "system" to "Система").forEach { (key, title) ->
+                    FilterChip(
+                        selected = themeMode == key,
+                        onClick = { onThemeModeChange(key) },
+                        label = { Text(title) }
+                    )
+                }
+            }
+        }
 
         OutlinedButton(
             onClick = {
@@ -296,6 +318,59 @@ fun CalculatorScreen() {
         }
         Text(updateStatus, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        OutlinedButton(
+            onClick = { scientificMode = !scientificMode },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (scientificMode) "Скрыть инженерные функции" else "Инженерный режим")
+        }
+        if (scientificMode) {
+            val scientificRows = listOf(
+                listOf("sin", "cos", "tan", "√"),
+                listOf("ln", "log", "abs", "exp"),
+                listOf("xʸ", "(", ")", "π"),
+                listOf("e", "asin", "acos", "atan")
+            )
+            scientificRows.forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    row.forEach { label ->
+                        Button(
+                            onClick = {
+                                val token = when (label) {
+                                    "sin" -> "sin("
+                                    "cos" -> "cos("
+                                    "tan" -> "tan("
+                                    "√" -> "sqrt("
+                                    "ln" -> "ln("
+                                    "log" -> "log("
+                                    "abs" -> "abs("
+                                    "exp" -> "exp("
+                                    "xʸ" -> "^"
+                                    "π" -> "pi"
+                                    "asin" -> "asin("
+                                    "acos" -> "acos("
+                                    "atan" -> "atan("
+                                    else -> label
+                                }
+                                push(token)
+                            },
+                            modifier = Modifier.weight(1f).height(48.dp),
+                            contentPadding = PaddingValues(2.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors()
+                        ) { Text(label) }
+                    }
+                }
+            }
+            Text(
+                "Тригонометрические функции используют радианы",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         buttons.forEach { row ->
             Row(
@@ -351,8 +426,44 @@ object ExpressionParser {
         val parser = Parser(input)
         val result = parser.parseExpression()
         parser.skipWhitespace()
-        require(parser.atEnd()) { "Unexpected character at position ${parser.position}" }
+        require(parser.atEnd()) { "Unexpected character at position \${parser.position}" }
         return result
+    }
+
+    fun applyPercent(input: String): String {
+        require(input.isNotBlank() && input.length <= 512) { "Invalid expression" }
+        val source = input.trim()
+        require(source.last() !in setOf('+', '-', '×', '÷', '^', '.')) { "Incomplete expression" }
+        var index = source.lastIndex
+        while (index >= 0 && (source[index].isDigit() || source[index] == '.')) index--
+        val numberStart = index + 1
+        val unaryMinus = index >= 0 && source[index] == '-' &&
+            (index == 0 || source[index - 1] in setOf('+', '-', '×', '÷', '^', '('))
+        val signedStart = if (unaryMinus) index else numberStart
+        val number = source.substring(signedStart).toDoubleOrNull()
+            ?: throw IllegalArgumentException("Number expected")
+
+        var depth = 0
+        var lastBinaryIndex = -1
+        var lastBinaryOperator: Char? = null
+        for (i in 0 until signedStart) {
+            when (source[i]) {
+                '(' -> depth++
+                ')' -> depth--
+                '+', '-', '×', '÷' -> {
+                    val unary = i == 0 || source[i - 1] in setOf('+', '-', '×', '÷', '^', '(')
+                    if (depth == 0 && !unary) {
+                        lastBinaryIndex = i
+                        lastBinaryOperator = source[i]
+                    }
+                }
+            }
+        }
+        val percent = if (lastBinaryOperator == '+' || lastBinaryOperator == '-') {
+            eval(source.substring(0, lastBinaryIndex)) * number / 100.0
+        } else number / 100.0
+        require(percent.isFinite()) { "Percent result is not finite" }
+        return source.substring(0, signedStart) + stripTrailingZeros(percent)
     }
 
     private class Parser(private val source: String) {
@@ -383,6 +494,7 @@ object ExpressionParser {
                 value = when {
                     consume('×') || consume('*') -> value * parseUnary()
                     consume('÷') || consume('/') -> value / parseUnary()
+                    startsPrimary() -> value * parseUnary()
                     else -> return value
                 }
             }
@@ -393,8 +505,14 @@ object ExpressionParser {
             return when {
                 consume('+') -> parseUnary()
                 consume('-') -> -parseUnary()
-                else -> parsePrimary()
+                else -> parsePower()
             }
+        }
+
+        private fun parsePower(): Double {
+            val base = parsePrimary()
+            skipWhitespace()
+            return if (consume('^')) base.pow(parseUnary()) else base
         }
 
         private fun parsePrimary(): Double {
@@ -405,7 +523,35 @@ object ExpressionParser {
                 require(consume(')')) { "Missing closing parenthesis" }
                 return value
             }
+            if (!atEnd() && source[position].isLetter()) return parseIdentifier()
             return parseNumber()
+        }
+
+        private fun parseIdentifier(): Double {
+            val start = position
+            while (!atEnd() && source[position].isLetter()) position++
+            val name = source.substring(start, position).lowercase()
+            if (name == "pi") return Math.PI
+            if (name == "e") return Math.E
+            skipWhitespace()
+            require(consume('(')) { "Function argument expected" }
+            val x = parseExpression()
+            skipWhitespace()
+            require(consume(')')) { "Missing closing parenthesis" }
+            return when (name) {
+                "sin" -> sin(x)
+                "cos" -> cos(x)
+                "tan" -> tan(x)
+                "asin" -> asin(x)
+                "acos" -> acos(x)
+                "atan" -> atan(x)
+                "sqrt" -> sqrt(x)
+                "ln" -> ln(x)
+                "log" -> log10(x)
+                "abs" -> abs(x)
+                "exp" -> exp(x)
+                else -> throw IllegalArgumentException("Unknown function: $name")
+            }
         }
 
         private fun parseNumber(): Double {
@@ -424,10 +570,13 @@ object ExpressionParser {
                 }
             }
             require(digits > 0) { "Number expected at position $start" }
-            val number = source.substring(start, position).toDoubleOrNull()
-            require(number != null && number.isFinite()) { "Invalid number" }
-            return number
+            val value = source.substring(start, position).toDoubleOrNull()
+            require(value != null && value.isFinite()) { "Invalid number" }
+            return value
         }
+
+        private fun startsPrimary(): Boolean =
+            !atEnd() && (source[position] == '(' || source[position].isLetter())
 
         private fun consume(char: Char): Boolean {
             if (!atEnd() && source[position] == char) {
@@ -438,7 +587,6 @@ object ExpressionParser {
         }
     }
 }
-
 fun stripTrailingZeros(x: Double): String {
     if (!x.isFinite()) return "Error"
     return BigDecimal.valueOf(x).stripTrailingZeros().toPlainString()

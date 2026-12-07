@@ -27,7 +27,6 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
-          gradle-version: "8.2.1"
 
       - name: Configure release signing
         env:
@@ -55,13 +54,13 @@ jobs:
           echo "META_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
 
       - name: Run unit tests
-        run: gradle :app:testReleaseUnitTest
+        run: ./gradlew --no-daemon :app:testReleaseUnitTest
 
       - name: Run Android lint
-        run: gradle :app:lintRelease
+        run: ./gradlew --no-daemon :app:lintRelease
 
       - name: Build signed Release APK
-        run: gradle :app:assembleRelease
+        run: ./gradlew --no-daemon :app:assembleRelease
 
       - name: Generate checksum and update manifest
         run: |

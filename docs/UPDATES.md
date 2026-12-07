@@ -1,31 +1,28 @@
 # Обновления приложения
 
-## Источник обновлений
+## Источник
 
-Приложение проверяет GitHub Releases репозитория Andarer/meta-calculator, а не каждый коммит и не папку исходного кода.
+Приложение проверяет GitHub Releases репозитория Andarer/meta-calculator, а не каждый коммит.
 
-- Release: endpoint `/releases/latest`, package ID `com.meta.calculator`.
-- Debug: список prerelease-релизов с тегом `debug-build-*`, package ID `com.meta.calculator.debug`.
+- Release: `/releases/latest`, package ID `com.meta.calculator`.
+- Debug: последний prerelease с тегом `debug-build-*` и обязательным активом `update.json`, package ID `com.meta.calculator.debug`.
 
-Каждый релизный актив содержит `update.json`, APK и SHA-256. Манифест содержит канал, package ID, versionCode/versionName, APK URL, SHA-256 и ссылку на release notes.
+Старые и неполные Debug-релизы без `update.json` пропускаются.
 
-## Жизненный цикл
+## Публикация
 
-1. Push в `development` запускает Debug tests, lint и сборку.
-2. Без постоянного Debug keystore APK доступен только как временный Actions artifact и не предлагается приложением.
-3. С постоянным Debug keystore CI публикует Debug prerelease.
-4. Push тега вида `v1.0.0` запускает Release tests, lint и сборку.
-5. Release workflow требует постоянный Release keystore и публикует стабильный GitHub Release.
-6. Приложение проверяет свой канал, сравнивает versionCode, загружает APK, сверяет SHA-256 и передаёт APK системному установщику Android.
+Push в `development` запускает тесты, lint и Debug APK build. Без постоянного Debug keystore APK остаётся Actions artifact. При наличии стабильного ключа отдельный publish job создаёт Debug prerelease.
 
-## Почему не папка APK в репозитории
+Push тега `vX.Y.Z` запускает Release tests, lint и сборку. Release keystore обязателен; publish job создаёт стабильный GitHub Release.
 
-APK в обычной папке раздувает Git-историю и усложняет управление версиями. GitHub Releases хранят бинарные файлы отдельно от исходного кода и дают версии, release notes и постоянные URL. Actions artifacts — временные результаты CI, а не канал распространения обновлений.
+Каждый опубликованный релиз должен содержать `update.json`, APK и SHA-256.
 
-## Подписи и ограничения
+## Проверка и установка
 
-SHA-256 обнаруживает повреждение или подмену файла относительно манифеста, но сам по себе не удостоверяет издателя. Окончательную проверку подписи APK выполняет Android Package Installer. Поэтому постоянный ключ каждого канала обязателен.
+Updater сверяет канал, package ID, versionCode, URL и SHA-256, ограничивает размер скачивания, проверяет HTTPS redirect host и передаёт APK Android Package Installer. Системный установщик проверяет сертификат подписи и требует подтверждение.
 
-Android может потребовать разрешение «Установка неизвестных приложений» для MetaCalculator и отдельное подтверждение установки. Приложение не обходит проверку подписи и не устанавливает APK скрытно.
+SHA-256 не заменяет подпись издателя. Смена signing key не позволяет обычное обновление поверх старого приложения.
 
-Переход между несовместимыми подписями требует экспорта данных, подтверждённого удаления старой версии, установки нового APK и импорта резервной копии. Удаление может уничтожить приватные данные; автоматическое восстановление не гарантируется.
+## Почему не папка APK в Git
+
+APK в папке репозитория раздувает Git-историю. GitHub Releases хранят бинарные активы отдельно и дают версионные ссылки; Actions artifacts предназначены для временных результатов CI.

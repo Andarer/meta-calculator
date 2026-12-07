@@ -2,32 +2,34 @@
 
 ## Реализованные меры
 
-- minSdk 21.
+- minSdk 21; проверка совместимости API в Android Lint.
 - Только launcher Activity экспортируется наружу; FileProvider закрыт и выдаёт временный URI-доступ.
-- Cleartext traffic запрещён; сетевые запросы идут по HTTPS.
-- Android Auto Backup отключён до появления контролируемого экспорта/импорта.
+- Cleartext traffic запрещён; сеть работает по HTTPS.
+- Android Auto Backup отключён до появления контролируемого backup/restore.
 - История хранится в приватных SharedPreferences.
-- Updater проверяет GitHub Releases URL, размер APK, SHA-256 и передаёт APK системному установщику.
-- Android Package Installer остаётся ответственным за проверку сертификата APK и подтверждение установки.
-- Keystore и пароли исключены из Git.
-- GitHub Actions actions закреплены по commit SHA; Dependabot отслеживает Gradle и GitHub Actions.
+- Updater проверяет канал, package ID, versionCode, схему манифеста и URL GitHub Release.
+- Updater ограничивает размер JSON/APK, проверяет конечный host после HTTPS redirect, скачивает во временный файл и сверяет SHA-256.
+- APK передаётся системному установщику; Android проверяет сертификат APK и требует подтверждение пользователя.
+- GitHub Actions actions закреплены по commit SHA.
 - Build jobs имеют contents:read; право contents:write выделено только publish jobs.
+- Gradle Wrapper фиксирует версию Gradle и SHA-256 дистрибутива.
+- Dependabot проверяет Gradle и GitHub Actions; CodeQL добавлен для Kotlin и Actions.
 
 ## Открытые риски
 
-- SHA-256 из того же GitHub Release не защищает от полной компрометации GitHub-аккаунта или workflow. Основная гарантия происхождения APK — сохранность ключа подписи и проверка сертификата Android.
-- Фактическая установка должна быть проверена на Android 5.0/API 21 и актуальном Android.
-- Ветка development не защищена, repository rulesets отсутствуют. Настрой branch protection вручную.
-- GitHub Actions Secrets, 2FA, recovery codes и права сторонних GitHub Apps нельзя проверить по публичному дереву.
-- Debug и Release требуют отдельных постоянных ключей. Пока Debug keystore не настроен, CI не публикует Debug update release.
-- Release keystore обязателен для первого стабильного выпуска.
-- Переносимый backup/restore и автоматическая миграция данных при смене подписи ещё не реализованы.
-- OCR, импорт документов, полная история, настройки и дополнительные калькуляторные режимы ещё не реализованы.
+- SHA-256 из того же GitHub Release не является независимой подписью издателя. Основная гарантия происхождения APK — сохранность signing key и проверка сертификата Android.
+- GitHub branch protection / rulesets не включены: владелец должен настроить их в Settings.
+- GitHub Secrets, 2FA, recovery codes и права сторонних GitHub Apps нельзя проверить по публичному дереву.
+- Debug и Release требуют отдельных постоянных ключей. Debug prerelease не публикуется без Debug keystore; Release не выйдет без Release keystore.
+- Реальная установка/обновление на Android 5.0/API 21 и актуальном Android ещё требует ручного теста.
+- Разрешение REQUEST_INSTALL_PACKAGES ограничено политикой Google Play. Для распространения через Play Store нужно отдельно оценить соответствие policy; для прямой установки APK Android покажет пользователю системное подтверждение.
+- Нет переносимого backup/restore, полного архива истории с закреплением/архивом, OCR, импорта документов, валютных/единичных конвертеров и календарных тем.
 
-## Рекомендации владельцу
+## Что должен сделать владелец репозитория
 
 1. Включить 2FA GitHub и сохранить recovery codes офлайн.
-2. Защитить main и development: обязательные CI checks, PR review, запрет force-push и удаления.
-3. Хранить Release keystore и независимую резервную копию офлайн.
-4. Проверять Security/Dependabot alerts и права подключённых приложений.
-5. Не добавлять секреты, ключи и пароли в коммиты, issues или логи.
+2. Создать отдельные постоянные Debug и Release keystore, добавить их в GitHub Actions Secrets.
+3. Защитить main и development: PR review, обязательные checks, запрет force-push и удаления.
+4. Проверить Security/Dependabot alerts и доступ подключённых GitHub Apps.
+5. Хранить Release keystore и резервную копию офлайн.
+6. Перед первым стабильным выпуском проверить APK подписью, checksum и обновлением поверх предыдущей версии.
