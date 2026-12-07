@@ -1,0 +1,18 @@
+# Gradle
+.gradle/
+**/build/
+
+# Android Studio / local SDK
+.idea/
+local.properties
+*.iml
+
+# Signing material — NEVER commit private keys
+*.jks
+*.keystore
+*.p12
+*.pfx
+
+# OS/editor
+.DS_Store
+Thumbs.db
