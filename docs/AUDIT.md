@@ -64,7 +64,7 @@ Run: https://github.com/Andarer/meta-calculator/actions/runs/47857728245
 ## Открытые риски и действия владельца
 
 ### GitHub и подписи
-- На момент сравнения `main...development`: development опережает main на 85 коммитов и не отстаёт. Все изменения этой работы выполняются только в development.
+- Сравнение `main...development` показывает, что development опережает main и не отстаёт. `main` в этой работе не изменялась; все изменения выполняются только в development.
 - Branch protection / rulesets не подтверждены как включённые. Нужно настроить запрет force-push/удаления и обязательные CI checks; для main — обязательный Pull Request.
 - Debug keystore не добавлен в GitHub Actions Secrets: Debug APK доступен как Actions artifact, но не публикуется как постоянный Debug prerelease.
 - Release keystore и секреты Release нужно добавить до первого стабильного выпуска.
